@@ -566,11 +566,11 @@ const borderDivider = 'border-rose-100 dark:border-rose-300/28';
 const borderFrameStrong = 'border-rose-300 dark:border-rose-300/45';
 
 const cardClass =
-  `app-card w-full rounded-2xl shadow-soft dark:shadow-soft-dark border ${borderFrame} bg-white p-4 md:p-5 text-warm-900 dark:text-warm-50`;
+  `app-card w-full rounded-2xl shadow-soft dark:shadow-soft-dark border ${borderFrame} bg-ivory p-4 md:p-5 text-warm-900 dark:text-warm-50`;
 const btnPrimary =
   'btn-peach px-4 py-2 rounded-xl transition-colors disabled:opacity-50 shadow-sm';
 const inputClass =
-  `app-input w-full rounded-xl border ${borderFrame} bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300/70 dark:focus:ring-rose-300/40 text-warm-900 dark:text-warm-50 placeholder:text-warm-400 dark:placeholder:text-warm-300`;
+  `app-input w-full rounded-xl border ${borderFrame} bg-ivory px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-accent-400/70 dark:focus:ring-accent-400/40 text-warm-900 dark:text-warm-50 placeholder:text-warm-500 dark:placeholder:text-warm-300`;
 
 const habitCardClass =
   'app-card w-full rounded-2xl p-4 border text-warm-900 dark:text-warm-50';
@@ -588,7 +588,8 @@ const habitActionBtn =
 const archiveEntryIconBtn =
   `inline-flex items-center justify-center p-1.5 rounded-md border ${borderFrame} bg-warm-100 dark:bg-cocoa-800 text-warm-800 dark:text-warm-100 shadow-sm hover:bg-warm-200 dark:hover:bg-cocoa-700 transition-colors touch-manipulation`;
 
-const listRowIconActions = 'grid grid-cols-2 gap-1 shrink-0 self-start';
+const listRowIconActions = 'flex flex-row flex-wrap gap-1 shrink-0 self-center';
+const listRowIconActionsMany = 'grid grid-cols-2 gap-1 shrink-0 self-start';
 const listRowIconSize = 'w-3.5 h-3.5';
 
 const oauthBtnBase =
@@ -1996,13 +1997,13 @@ export default function App() {
             </button>
           </div>
         </div>
-        <nav className="w-full max-w-none px-3 sm:px-4 pb-2 hidden md:flex gap-2 flex-wrap">
+        <nav className="w-full max-w-none px-3 sm:px-4 pb-2 hidden md:flex gap-1">
           {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setCurrentScreen(item.id)}
-              className={`px-3 py-1.5 rounded-xl text-sm transition-colors ${
+              className={`flex-1 min-w-0 px-2 py-1.5 rounded-xl text-sm font-medium text-center transition-colors ${
                 currentScreen === item.id
                   ? navActiveClass
                   : 'text-warm-700 dark:text-warm-200 hover:bg-accent-100 dark:hover:bg-cocoa-800 border border-transparent'
@@ -2378,7 +2379,7 @@ export default function App() {
                           ) : (
                             <div className="flex items-start gap-2">
                               <span className="font-medium flex-1 min-w-0">{b.title}</span>
-                              <div className={listRowIconActions}>
+                              <div className={listRowIconActionsMany}>
                                 <button
                                   type="button"
                                   className={`${archiveEntryIconBtn} ${
@@ -2522,7 +2523,7 @@ export default function App() {
                           ) : (
                             <div className="flex items-start gap-2">
                               <span className="font-medium flex-1 min-w-0">{b.title}</span>
-                              <div className={listRowIconActions}>
+                              <div className={listRowIconActionsMany}>
                                 <button
                                   type="button"
                                   className={`${archiveEntryIconBtn} ${
@@ -3824,7 +3825,7 @@ export default function App() {
             key={item.id}
             type="button"
             onClick={() => setCurrentScreen(item.id)}
-            className={`text-xs px-2 py-1 rounded-lg transition-colors ${
+            className={`flex-1 text-xs font-medium px-1 py-1 rounded-lg transition-colors ${
               currentScreen === item.id
                 ? navActiveClass
                 : 'text-warm-600 dark:text-warm-300 border border-transparent'
