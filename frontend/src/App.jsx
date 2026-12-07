@@ -402,6 +402,10 @@ function habitLogDateSet(logs) {
   return set;
 }
 
+function isHabitDoneToday(habit) {
+  return habitLogDateSet(habit?.logs).has(startOfLocalDay(new Date()).toDateString());
+}
+
 function computeHabitAnalytics(item) {
   const logSet = habitLogDateSet(item.logs);
   const completed = logSet.size;
@@ -582,6 +586,8 @@ const fillBasic =
   'bg-rose-50/90 dark:bg-rose-300/10 border-rose-200 dark:border-rose-300/35';
 const habitRowIconBtn =
   `inline-flex items-center justify-center p-1.5 rounded-lg border border-rose-200/90 dark:border-rose-300/22 bg-rose-50/95 dark:bg-cocoa-800 text-warm-800 dark:text-warm-100 shadow-sm hover:bg-rose-100/90 dark:hover:bg-cocoa-750 transition-colors touch-manipulation`;
+const habitDoneTodayIconBtn =
+  `inline-flex items-center justify-center p-1.5 rounded-lg border border-accent-600 bg-accent-500 text-white shadow-sm hover:bg-accent-600 dark:border-accent-400 dark:bg-accent-500 dark:text-white dark:hover:bg-accent-400 transition-colors touch-manipulation`;
 const navActiveClass = 'nav-link-active font-semibold';
 
 const habitActionBtn =
@@ -2390,9 +2396,14 @@ export default function App() {
                           </button>
                           <button
                             type="button"
-                            className={habitRowIconBtn}
-                            title="Выполнено"
-                            aria-label="Отметить выполненным"
+                            className={isHabitDoneToday(h) ? habitDoneTodayIconBtn : habitRowIconBtn}
+                            title={isHabitDoneToday(h) ? 'Выполнено сегодня' : 'Выполнено'}
+                            aria-label={
+                              isHabitDoneToday(h)
+                                ? 'Выполнено сегодня'
+                                : 'Отметить выполненным'
+                            }
+                            aria-pressed={isHabitDoneToday(h)}
                             onClick={() => logHabit(h.id)}
                           >
                             <CheckIcon className={listRowIconSize} />

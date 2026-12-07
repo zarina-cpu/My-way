@@ -5,7 +5,7 @@ import { AppScreen, Card, SectionTitle } from '@/components/AppScreen';
 import { PrimaryButton } from '@/components/PrimaryButton';
 import { useAuth } from '@/lib/AuthContext';
 import { api } from '@/lib/api';
-import { formatLocalTime } from '@/lib/datetime';
+import { formatLocalTime, localDateKey, localDateKeyFromTimestamp } from '@/lib/datetime';
 import { useAppTheme } from '@/lib/ThemeContext';
 
 const MOODS = ['😊', '😌', '😐', '😔', '😢', '😤', '🤔', '😠', '🥳', '😴'];
@@ -151,7 +151,12 @@ export default function MainScreen() {
       {habits.length === 0 ? (
         <Text style={{ color: colors.muted }}>Добавьте первую привычку выше.</Text>
       ) : (
-        habits.map((h) => (
+        habits.map((h) => {
+          const today = localDateKey();
+          const doneToday = (h.logs ?? []).some(
+            (log) => localDateKeyFromTimestamp(String(log)) === today
+          );
+          return (
           <Card key={h.id}>
             <Text style={[styles.habitTitle, { color: colors.text }]}>{h.title}</Text>
             <Text style={{ color: colors.muted, marginBottom: 10 }}>
@@ -159,11 +164,21 @@ export default function MainScreen() {
             </Text>
             <Pressable
               onPress={() => toggleHabit(h.id)}
-              style={[styles.habitDone, { backgroundColor: colors.accent }]}>
-              <Text style={styles.habitDoneText}>Отметить сегодня</Text>
+              style={[
+                styles.habitDone,
+                {
+                  backgroundColor: doneToday ? colors.accent : colors.inputBg,
+                  borderWidth: doneToday ? 0 : 1,
+                  borderColor: colors.border,
+                },
+              ]}>
+              <Text style={[styles.habitDoneText, { color: doneToday ? '#fff' : colors.text }]}>
+                {doneToday ? 'Выполнено сегодня' : 'Отметить сегодня'}
+              </Text>
             </Pressable>
           </Card>
-        ))
+          );
+        })
       )}
     </AppScreen>
   );
