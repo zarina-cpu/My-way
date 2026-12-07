@@ -566,14 +566,14 @@ const borderDivider = 'border-rose-100 dark:border-rose-300/28';
 const borderFrameStrong = 'border-rose-300 dark:border-rose-300/45';
 
 const cardClass =
-  `app-card rounded-2xl shadow-soft dark:shadow-soft-dark border ${borderFrame} bg-white p-4 md:p-5 text-warm-900 dark:text-warm-50`;
+  `app-card w-full rounded-2xl shadow-soft dark:shadow-soft-dark border ${borderFrame} bg-white p-4 md:p-5 text-warm-900 dark:text-warm-50`;
 const btnPrimary =
   'btn-peach px-4 py-2 rounded-xl transition-colors disabled:opacity-50 shadow-sm';
 const inputClass =
   `app-input w-full rounded-xl border ${borderFrame} bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300/70 dark:focus:ring-rose-300/40 text-warm-900 dark:text-warm-50 placeholder:text-warm-400 dark:placeholder:text-warm-300`;
 
 const habitCardClass =
-  'app-card rounded-2xl p-4 border text-warm-900 dark:text-warm-50';
+  'app-card w-full rounded-2xl p-4 border text-warm-900 dark:text-warm-50';
 const fillWillDo = 'habit-fill-will-do';
 const fillWontDo = 'habit-fill-wont-do';
 const fillBasic =
@@ -588,7 +588,7 @@ const habitActionBtn =
 const archiveEntryIconBtn =
   `inline-flex items-center justify-center p-1.5 rounded-md border ${borderFrame} bg-warm-100 dark:bg-cocoa-800 text-warm-800 dark:text-warm-100 shadow-sm hover:bg-warm-200 dark:hover:bg-cocoa-700 transition-colors touch-manipulation`;
 
-const listRowIconActions = 'flex flex-row gap-1 shrink-0 self-center';
+const listRowIconActions = 'grid grid-cols-2 gap-1 shrink-0 self-start';
 const listRowIconSize = 'w-3.5 h-3.5';
 
 const oauthBtnBase =
@@ -1966,7 +1966,7 @@ export default function App() {
   return (
     <div className="min-h-screen pb-32 md:pb-8">
       <header className={`sticky top-0 z-10 bg-ivory/80 dark:bg-cocoa-950/92 backdrop-blur-md border-b ${borderFrame} shadow-soft dark:shadow-none`}>
-        <div className="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+        <div className="w-full max-w-none px-3 sm:px-4 py-3 flex items-center justify-between">
           <h1 className="font-bold text-lg text-warm-900 dark:text-warm-50">Мой Путь</h1>
           <div className="flex items-center gap-2">
             <button
@@ -1996,7 +1996,7 @@ export default function App() {
             </button>
           </div>
         </div>
-        <nav className="max-w-5xl mx-auto px-4 pb-2 hidden md:flex gap-2 flex-wrap">
+        <nav className="w-full max-w-none px-3 sm:px-4 pb-2 hidden md:flex gap-2 flex-wrap">
           {navItems.map((item) => (
             <button
               key={item.id}
@@ -2014,7 +2014,7 @@ export default function App() {
         </nav>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 py-6 space-y-6">
+      <main className="w-full max-w-none px-3 sm:px-4 py-6 space-y-6">
         {currentScreen === 'main' && (
           <div className="space-y-6">
             <section className={cardClass}>
@@ -2136,7 +2136,7 @@ export default function App() {
                         </div>
                       </form>
                     ) : (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-start gap-2">
                         <div className="flex gap-2 items-start min-w-0 flex-1">
                           <span className={`${emojiPeachClass} text-xl shrink-0`}>{m.emoji}</span>
                           <span className="min-w-0">
@@ -2241,7 +2241,7 @@ export default function App() {
                         </div>
                       </form>
                     ) : (
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-start gap-2">
                         <span className="font-medium flex-1 min-w-0">{h.title}</span>
                         <div className={listRowIconActions}>
                           <button
@@ -2376,7 +2376,7 @@ export default function App() {
                               </div>
                             </form>
                           ) : (
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-start gap-2">
                               <span className="font-medium flex-1 min-w-0">{b.title}</span>
                               <div className={listRowIconActions}>
                                 <button
@@ -2520,7 +2520,7 @@ export default function App() {
                               </div>
                             </form>
                           ) : (
-                            <div className="flex items-center gap-2">
+                            <div className="flex items-start gap-2">
                               <span className="font-medium flex-1 min-w-0">{b.title}</span>
                               <div className={listRowIconActions}>
                                 <button
@@ -2654,7 +2654,7 @@ export default function App() {
                       </div>
                     </form>
                   ) : (
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-start gap-2">
                       <div className="min-w-0 flex-1">
                         <p className="font-medium">{a.title}</p>
                         <p className={`text-xs ${mutedText}`}>{achievementTypeLabel(a)}</p>
@@ -2827,7 +2827,7 @@ export default function App() {
                           {openedComments.map((comment) => (
                             <li
                               key={comment.id}
-                              className={`text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3 flex items-start gap-2`}
+                              className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3 flex items-start gap-2`}
                             >
                               <div className="flex-1 min-w-0">
                                 <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
@@ -2887,7 +2887,7 @@ export default function App() {
                         return (
                           <li
                             key={`${item.source_type}-${item.id}`}
-                            className={`text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
+                            className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
                           >
                             {isInlineEditing('insight', item.id) ? (
                               <form onSubmit={saveInlineEdit} className="space-y-2">
@@ -3083,7 +3083,7 @@ export default function App() {
                             {openedComments.map((comment) => (
                               <li
                                 key={comment.id}
-                                className={`text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3 flex items-start gap-2`}
+                                className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3 flex items-start gap-2`}
                               >
                                 <div className="flex-1 min-w-0">
                                   <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
@@ -3158,7 +3158,7 @@ export default function App() {
                           return (
                             <li
                               key={p.id}
-                              className={`text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
+                              className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
                             >
                               {isInlineEditing('practice', p.id) ? (
                                 <form onSubmit={saveInlineEdit} className="space-y-2">
@@ -3297,7 +3297,7 @@ export default function App() {
                     return (
                       <li
                         key={item.key}
-                        className={`rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 overflow-hidden`}
+                        className={`w-full rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 overflow-hidden`}
                       >
                         <button
                           type="button"
@@ -3604,7 +3604,7 @@ export default function App() {
                                 return (
                                   <li
                                     key={block.key}
-                                    className={`text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
+                                    className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
                                   >
                                     {deletePending ? (
                                       <div className="space-y-2">
