@@ -20,7 +20,7 @@ import {
   todayDateKey,
 } from './datetime.js';
 
-const MOOD_EMOJIS = ['😊', '😌', '😐', '😔', '😢', '😤', '🤔', '😠', '🥳', '😴'];
+const MOOD_EMOJIS = ['😊', '😌', '😐', '😔', '😢', '😤', '🤔', '😠', '🥳', '😴', '😰', '🥰'];
 
 const MOOD_LABELS = {
   '😊': 'Радость',
@@ -33,6 +33,8 @@ const MOOD_LABELS = {
   '😠': 'Злость',
   '🥳': 'Восторг',
   '😴': 'Усталость',
+  '😰': 'Тревога',
+  '🥰': 'Нежность',
 };
 
 function moodLabel(emoji) {
@@ -1965,7 +1967,7 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen pb-32 md:pb-8">
+    <div className="min-h-screen pb-40 md:pb-8">
       <header className={`sticky top-0 z-10 bg-ivory/80 dark:bg-cocoa-950/92 backdrop-blur-md border-b ${borderFrame} shadow-soft dark:shadow-none`}>
         <div className="w-full max-w-none px-3 sm:px-4 py-3 flex items-center justify-between">
           <h1 className="font-bold text-lg text-warm-900 dark:text-warm-50">Мой Путь</h1>
@@ -1997,13 +1999,13 @@ export default function App() {
             </button>
           </div>
         </div>
-        <nav className="w-full max-w-none px-3 sm:px-4 pb-2 hidden md:flex gap-1">
+        <nav className="w-full max-w-none px-2 sm:px-3 pb-3 hidden md:grid grid-cols-7 gap-2">
           {navItems.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setCurrentScreen(item.id)}
-              className={`flex-1 min-w-0 px-2 py-1.5 rounded-xl text-sm font-medium text-center transition-colors ${
+              className={`min-w-0 px-2 py-2.5 rounded-xl text-base lg:text-lg font-semibold text-center leading-tight transition-colors ${
                 currentScreen === item.id
                   ? navActiveClass
                   : 'text-warm-700 dark:text-warm-200 hover:bg-accent-100 dark:hover:bg-cocoa-800 border border-transparent'
@@ -2020,7 +2022,7 @@ export default function App() {
           <div className="space-y-6">
             <section className={cardClass}>
               <h2 className="font-semibold mb-4">Настроение</h2>
-              <div className="flex w-full flex-nowrap justify-between gap-1 sm:gap-2 mb-3">
+              <div className="grid grid-cols-6 gap-1.5 sm:gap-2 mb-3">
                 {MOOD_EMOJIS.map((em) => (
                   <button
                     key={em}
@@ -2028,14 +2030,17 @@ export default function App() {
                     title={moodLabel(em)}
                     aria-label={moodLabel(em)}
                     onClick={() => setSelectedEmoji(em)}
-                    className={`flex-1 min-w-0 max-w-[3rem] sm:max-w-none aspect-square flex items-center justify-center text-xl sm:text-2xl rounded-xl border-2 transition-colors focus:outline-none focus-visible:outline-none ${
+                    className={`min-w-0 flex flex-col items-center justify-center gap-0.5 py-1.5 px-0.5 rounded-xl border-2 transition-colors focus:outline-none focus-visible:outline-none ${
                       selectedEmoji === em
                         ? 'bg-rose-50 dark:bg-rose-300/15 border-rose-300 dark:border-rose-300/45'
                         : 'border-transparent hover:bg-warm-100 dark:hover:bg-cocoa-800 focus-visible:border-rose-300 dark:focus-visible:border-rose-300/55'
                     }`}
                   >
-                    <span className={`${emojiPeachClass} text-xl sm:text-2xl`} aria-hidden>
+                    <span className={`${emojiPeachClass} text-xl sm:text-2xl leading-none`} aria-hidden>
                       {em}
+                    </span>
+                    <span className={`text-[10px] sm:text-xs font-medium leading-tight text-center ${mutedText}`}>
+                      {moodLabel(em)}
                     </span>
                   </button>
                 ))}
@@ -2100,14 +2105,14 @@ export default function App() {
                       </div>
                     ) : isInlineEditing('mood', m.id) ? (
                       <form onSubmit={saveInlineEdit} className="space-y-2">
-                        <div className="flex flex-wrap gap-1">
+                        <div className="grid grid-cols-6 gap-1">
                           {MOOD_EMOJIS.map((em) => (
                             <button
                               key={em}
                               type="button"
                               title={moodLabel(em)}
                               aria-label={moodLabel(em)}
-                              className={`text-lg p-1 rounded-lg border-2 transition-colors ${
+                              className={`flex flex-col items-center gap-0.5 py-1 rounded-lg border-2 transition-colors ${
                                 inlineEdit.emoji === em
                                   ? 'border-rose-300 bg-rose-50 dark:bg-rose-300/15'
                                   : 'border-transparent hover:bg-warm-100 dark:hover:bg-cocoa-800'
@@ -2115,6 +2120,9 @@ export default function App() {
                               onClick={() => patchInlineEdit({ emoji: em })}
                             >
                               <span className={emojiPeachClass}>{em}</span>
+                              <span className={`text-[9px] font-medium leading-tight text-center ${mutedText}`}>
+                                {moodLabel(em)}
+                              </span>
                             </button>
                           ))}
                         </div>
@@ -2139,8 +2147,11 @@ export default function App() {
                     ) : (
                       <div className="flex items-start gap-2">
                         <div className="flex gap-2 items-start min-w-0 flex-1">
-                          <span className={`${emojiPeachClass} text-xl shrink-0`}>{m.emoji}</span>
+                          <span className={`${emojiPeachClass} text-xl shrink-0`} title={moodLabel(m.emoji)}>
+                            {m.emoji}
+                          </span>
                           <span className="min-w-0">
+                            <span className={`block text-xs font-medium ${mutedText}`}>{moodLabel(m.emoji)}</span>
                             {m.text_reason || '—'}
                             <span className={`block text-xs ${subtleText}`}>
                               {formatTime(m.created_at)}
@@ -3818,22 +3829,40 @@ export default function App() {
       </main>
 
       <nav
-        className={`md:hidden fixed bottom-0 left-0 right-0 bg-ivory/90 dark:bg-cocoa-950/96 backdrop-blur-md border-t ${borderFrame} flex justify-around py-2 z-20`}
+        className={`md:hidden fixed bottom-0 left-0 right-0 bg-ivory/90 dark:bg-cocoa-950/96 backdrop-blur-md border-t ${borderFrame} z-20 px-2 py-2 space-y-1`}
       >
-        {navItems.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setCurrentScreen(item.id)}
-            className={`flex-1 text-xs font-medium px-1 py-1 rounded-lg transition-colors ${
-              currentScreen === item.id
-                ? navActiveClass
-                : 'text-warm-600 dark:text-warm-300 border border-transparent'
-            }`}
-          >
-            {item.label}
-          </button>
-        ))}
+        <div className="grid grid-cols-4 gap-1">
+          {navItems.slice(0, 4).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setCurrentScreen(item.id)}
+              className={`min-w-0 px-1 py-1.5 rounded-lg text-[11px] font-semibold leading-tight text-center transition-colors ${
+                currentScreen === item.id
+                  ? navActiveClass
+                  : 'text-warm-600 dark:text-warm-300 border border-transparent'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-3 gap-1">
+          {navItems.slice(4).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setCurrentScreen(item.id)}
+              className={`min-w-0 px-1 py-1.5 rounded-lg text-[11px] font-semibold leading-tight text-center transition-colors ${
+                currentScreen === item.id
+                  ? navActiveClass
+                  : 'text-warm-600 dark:text-warm-300 border border-transparent'
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       </nav>
 
       {analyticsDay && analyticsModalData && (
