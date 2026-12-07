@@ -1,5 +1,5 @@
 import React, { useCallback, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { AppScreen, Card, SectionTitle } from '@/components/AppScreen';
 import { PrimaryButton } from '@/components/PrimaryButton';
@@ -26,6 +26,13 @@ type InsightComment = {
   created_at: string;
 };
 
+function askDelete(message: string, onYes: () => void) {
+  Alert.alert('Удалить?', message, [
+    { text: 'Отмена', style: 'cancel' },
+    { text: 'Удалить', style: 'destructive', onPress: onYes },
+  ]);
+}
+
 export default function InsightsScreen() {
   const { data, refresh } = useAuth();
   const { colors } = useAppTheme();
@@ -33,6 +40,8 @@ export default function InsightsScreen() {
   const [openId, setOpenId] = useState<number | null>(null);
   const [commentDraft, setCommentDraft] = useState('');
   const [commentBusy, setCommentBusy] = useState(false);
+  const [editComment, setEditComment] = useState<{ id: number; text: string } | null>(null);
+  const [editBusy, setEditBusy] = useState(false);
 
   const insights = (data?.practice_insights ?? []) as Insight[];
   const comments = (data?.insight_comments ?? []) as InsightComment[];
@@ -51,10 +60,12 @@ export default function InsightsScreen() {
     }
   }, [refresh]);
 
-  const remove = async (id: number) => {
-    await api.post(`/api/insights/${id}/delete`);
-    if (openId === id) setOpenId(null);
-    await refresh();
+  const remove = (id: number) => {
+    askDelete('Удалить эту мысль безвозвратно?', async () => {
+      await api.post(`/api/insights/${id}/delete`);
+      if (openId === id) setOpenId(null);
+      await refresh();
+    });
   };
 
   const toggleLike = async (item: Insight) => {
@@ -75,9 +86,24 @@ export default function InsightsScreen() {
     }
   };
 
-  const removeComment = async (id: number) => {
-    await api.post(`/api/insights/comments/${id}/delete`);
-    await refresh();
+  const saveCommentEdit = async () => {
+    if (!editComment?.text.trim() || editBusy) return;
+    setEditBusy(true);
+    try {
+      await api.put(`/api/insights/comments/${editComment.id}`, { text: editComment.text.trim() });
+      setEditComment(null);
+      await refresh();
+    } finally {
+      setEditBusy(false);
+    }
+  };
+
+  const removeComment = (id: number) => {
+    askDelete('Удалить этот комментарий?', async () => {
+      await api.post(`/api/insights/comments/${id}/delete`);
+      if (editComment?.id === id) setEditComment(null);
+      await refresh();
+    });
   };
 
   return (
@@ -108,16 +134,48 @@ export default function InsightsScreen() {
           ) : (
             openedComments.map((c) => (
               <Card key={c.id}>
-                <Text style={{ color: colors.text, lineHeight: 20 }}>{c.body_text}</Text>
-                <View style={styles.row}>
-                  <Text style={{ color: colors.muted, fontSize: 12 }}>
-                    {formatLocalDate(c.created_at)}
-                    {formatLocalTime(c.created_at) ? ` · ${formatLocalTime(c.created_at)}` : ''}
-                  </Text>
-                  <Pressable onPress={() => removeComment(c.id)}>
-                    <Text style={{ color: '#c44' }}>Удалить</Text>
-                  </Pressable>
-                </View>
+                {editComment?.id === c.id ? (
+                  <>
+                    <TextInput
+                      multiline
+                      value={editComment.text}
+                      onChangeText={(text) => setEditComment({ id: c.id, text })}
+                      placeholderTextColor={colors.muted}
+                      style={[
+                        styles.input,
+                        { color: colors.text, borderColor: colors.border, backgroundColor: colors.inputBg },
+                      ]}
+                    />
+                    <View style={styles.row}>
+                      <Pressable onPress={saveCommentEdit} disabled={editBusy}>
+                        <Text style={{ color: colors.accent, fontWeight: '600' }}>
+                          {editBusy ? 'Сохранение…' : 'Сохранить'}
+                        </Text>
+                      </Pressable>
+                      <Pressable onPress={() => setEditComment(null)}>
+                        <Text style={{ color: colors.muted }}>Отмена</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                ) : (
+                  <>
+                    <Text style={{ color: colors.text, lineHeight: 20 }}>{c.body_text}</Text>
+                    <View style={styles.row}>
+                      <Text style={{ color: colors.muted, fontSize: 12 }}>
+                        {formatLocalDate(c.created_at)}
+                        {formatLocalTime(c.created_at) ? ` · ${formatLocalTime(c.created_at)}` : ''}
+                      </Text>
+                      <Pressable
+                        onPress={() => setEditComment({ id: c.id, text: c.body_text })}
+                      >
+                        <Text style={{ color: colors.accent }}>Изменить</Text>
+                      </Pressable>
+                      <Pressable onPress={() => removeComment(c.id)}>
+                        <Text style={{ color: '#c44' }}>Удалить</Text>
+                      </Pressable>
+                    </View>
+                  </>
+                )}
               </Card>
             ))
           )}

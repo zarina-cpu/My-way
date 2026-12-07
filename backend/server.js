@@ -1032,6 +1032,29 @@ app.post('/api/insights/:id/comments', authenticateToken, async (req, res) => {
   }
 });
 
+app.put('/api/insights/comments/:id', authenticateToken, async (req, res) => {
+  try {
+    const commentId = Number(req.params.id);
+    const bodyText = String(req.body.text ?? req.body.body_text ?? '').trim();
+    if (!bodyText) {
+      return res.status(400).json({ message: 'text is required' });
+    }
+    const result = await pool.query(
+      `UPDATE insight_comments SET body_text = $1
+       WHERE id = $2 AND user_id = $3
+       RETURNING id, insight_id, body_text, created_at`,
+      [bodyText, commentId, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Comment not found' });
+    }
+    res.json(serializeRowTimestamps(result.rows[0], ['created_at']));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
 app.post('/api/insights/comments/:id/delete', authenticateToken, async (req, res) => {
   try {
     const commentId = Number(req.params.id);
@@ -1302,6 +1325,29 @@ app.post('/api/practices/:id/comments', authenticateToken, async (req, res) => {
       [req.user.id, practiceId, bodyText]
     );
     res.status(201).json(serializeRowTimestamps(result.rows[0], ['created_at']));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.put('/api/practices/comments/:id', authenticateToken, async (req, res) => {
+  try {
+    const commentId = Number(req.params.id);
+    const bodyText = String(req.body.text ?? req.body.body_text ?? '').trim();
+    if (!bodyText) {
+      return res.status(400).json({ message: 'text is required' });
+    }
+    const result = await pool.query(
+      `UPDATE practice_comments SET body_text = $1
+       WHERE id = $2 AND user_id = $3
+       RETURNING id, practice_id, body_text, created_at`,
+      [bodyText, commentId, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Comment not found' });
+    }
+    res.json(serializeRowTimestamps(result.rows[0], ['created_at']));
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Server error' });

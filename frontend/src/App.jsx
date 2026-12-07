@@ -600,6 +600,39 @@ const oauthBtnBase =
 const mutedText = 'text-warm-500 dark:text-warm-300';
 const subtleText = 'text-warm-400 dark:text-warm-300';
 
+function DeleteConfirm({
+  text = 'Удалить безвозвратно?',
+  saving = false,
+  error = '',
+  onYes,
+  onNo,
+}) {
+  return (
+    <div
+      className={`rounded-lg border ${borderFrame} bg-warm-100/90 dark:bg-cocoa-900/50 p-3 space-y-2`}
+      role="alert"
+    >
+      <p className="text-sm font-medium">{text}</p>
+      {error ? (
+        <p className="text-sm text-accent-700 dark:text-accent-400">{error}</p>
+      ) : null}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={`${btnPrimary} bg-accent-700 hover:bg-accent-800 dark:bg-accent-600`}
+          disabled={saving}
+          onClick={onYes}
+        >
+          {saving ? 'Удаление…' : 'Да, удалить'}
+        </button>
+        <button type="button" className={habitActionBtn} disabled={saving} onClick={onNo}>
+          Отмена
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [currentScreen, setCurrentScreen] = useState('login');
   const [authMode, setAuthMode] = useState('login');
@@ -647,6 +680,12 @@ export default function App() {
   const [openPracticeId, setOpenPracticeId] = useState(null);
   const [practiceCommentDraft, setPracticeCommentDraft] = useState('');
   const [practiceCommentSaving, setPracticeCommentSaving] = useState(false);
+  const [practiceDeleteId, setPracticeDeleteId] = useState(null);
+  const [insightDeleteId, setInsightDeleteId] = useState(null);
+  const [commentEdit, setCommentEdit] = useState(null);
+  const [commentDelete, setCommentDelete] = useState(null);
+  const [extraDeleteSaving, setExtraDeleteSaving] = useState(false);
+  const [commentEditSaving, setCommentEditSaving] = useState(false);
   const [practiceSubtitle, setPracticeSubtitle] = useState('');
   const [practiceDescription, setPracticeDescription] = useState('');
   const [practiceSaving, setPracticeSaving] = useState(false);
@@ -1625,7 +1664,17 @@ export default function App() {
     }
   };
 
-  const deleteUserPractice = async (id) => {
+  const requestPracticeDelete = (id) => {
+    setPracticeDeleteId(id);
+    setInsightDeleteId(null);
+    setCommentDelete(null);
+    cancelInlineEdit();
+  };
+
+  const confirmPracticeDelete = async () => {
+    const id = practiceDeleteId;
+    if (id == null || extraDeleteSaving) return;
+    setExtraDeleteSaving(true);
     try {
       await axios.post(`/api/practices/${id}/delete`);
       setUserPractices((prev) => prev.filter((p) => String(p.id) !== String(id)));
@@ -1639,8 +1688,11 @@ export default function App() {
         setOpenPracticeId(null);
         setPracticeCommentDraft('');
       }
+      setPracticeDeleteId(null);
     } catch (err) {
       alert(saveErrorFromAxios(err));
+    } finally {
+      setExtraDeleteSaving(false);
     }
   };
 
@@ -1721,7 +1773,17 @@ export default function App() {
     }
   };
 
-  const deleteInsight = async (id) => {
+  const requestInsightDelete = (id) => {
+    setInsightDeleteId(id);
+    setPracticeDeleteId(null);
+    setCommentDelete(null);
+    cancelInlineEdit();
+  };
+
+  const confirmInsightDelete = async () => {
+    const id = insightDeleteId;
+    if (id == null || extraDeleteSaving) return;
+    setExtraDeleteSaving(true);
     try {
       await axios.post(`/api/insights/${id}/delete`);
       setPracticeInsights((prev) => prev.filter((p) => String(p.id) !== String(id)));
@@ -1732,8 +1794,11 @@ export default function App() {
         setOpenInsightId(null);
         setInsightCommentDraft('');
       }
+      setInsightDeleteId(null);
     } catch (err) {
       alert(saveErrorFromAxios(err));
+    } finally {
+      setExtraDeleteSaving(false);
     }
   };
 
@@ -1760,35 +1825,93 @@ export default function App() {
     }
   };
 
-  const deleteInsightComment = async (comment) => {
+  const isCommentEditing = (kind, id) =>
+    commentEdit?.kind === kind && String(commentEdit.id) === String(id);
+
+  const isCommentDeleting = (kind, id) =>
+    commentDelete?.kind === kind && String(commentDelete.id) === String(id);
+
+  const startCommentEdit = (kind, comment) => {
+    setCommentDelete(null);
+    setCommentEdit({ kind, id: comment.id, text: comment.body_text || '' });
+  };
+
+  const requestCommentDelete = (kind, id) => {
+    setCommentEdit(null);
+    setCommentDelete({ kind, id });
+  };
+
+  const saveCommentEdit = async (e) => {
+    e.preventDefault();
+    if (!commentEdit?.text?.trim() || commentEditSaving) return;
+    setCommentEditSaving(true);
     try {
-      await axios.post(`/api/insights/comments/${comment.id}/delete`);
-      setInsightComments((prev) => prev.filter((c) => String(c.id) !== String(comment.id)));
-      setPracticeInsights((prev) =>
-        prev.map((p) =>
-          String(p.id) === String(comment.insight_id)
-            ? { ...p, comment_count: Math.max(0, (Number(p.comment_count) || 1) - 1) }
-            : p
-        )
-      );
+      const url =
+        commentEdit.kind === 'insight'
+          ? `/api/insights/comments/${commentEdit.id}`
+          : `/api/practices/comments/${commentEdit.id}`;
+      const { data } = await axios.put(url, { text: commentEdit.text.trim() });
+      if (commentEdit.kind === 'insight') {
+        setInsightComments((prev) =>
+          prev.map((c) => (String(c.id) === String(data.id) ? data : c))
+        );
+      } else {
+        setPracticeComments((prev) =>
+          prev.map((c) => (String(c.id) === String(data.id) ? data : c))
+        );
+      }
+      setCommentEdit(null);
     } catch (err) {
       alert(saveErrorFromAxios(err));
+    } finally {
+      setCommentEditSaving(false);
     }
   };
 
-  const deletePracticeComment = async (comment) => {
+  const confirmCommentDelete = async () => {
+    if (!commentDelete || extraDeleteSaving) return;
+    setExtraDeleteSaving(true);
     try {
-      await axios.post(`/api/practices/comments/${comment.id}/delete`);
-      setPracticeComments((prev) => prev.filter((c) => String(c.id) !== String(comment.id)));
-      setUserPractices((prev) =>
-        prev.map((p) =>
-          String(p.id) === String(comment.practice_id)
-            ? { ...p, comment_count: Math.max(0, (Number(p.comment_count) || 1) - 1) }
-            : p
-        )
-      );
+      if (commentDelete.kind === 'insight') {
+        await axios.post(`/api/insights/comments/${commentDelete.id}/delete`);
+        const removed = insightComments.find(
+          (c) => String(c.id) === String(commentDelete.id)
+        );
+        setInsightComments((prev) =>
+          prev.filter((c) => String(c.id) !== String(commentDelete.id))
+        );
+        if (removed) {
+          setPracticeInsights((prev) =>
+            prev.map((p) =>
+              String(p.id) === String(removed.insight_id)
+                ? { ...p, comment_count: Math.max(0, (Number(p.comment_count) || 1) - 1) }
+                : p
+            )
+          );
+        }
+      } else {
+        await axios.post(`/api/practices/comments/${commentDelete.id}/delete`);
+        const removed = practiceComments.find(
+          (c) => String(c.id) === String(commentDelete.id)
+        );
+        setPracticeComments((prev) =>
+          prev.filter((c) => String(c.id) !== String(commentDelete.id))
+        );
+        if (removed) {
+          setUserPractices((prev) =>
+            prev.map((p) =>
+              String(p.id) === String(removed.practice_id)
+                ? { ...p, comment_count: Math.max(0, (Number(p.comment_count) || 1) - 1) }
+                : p
+            )
+          );
+        }
+      }
+      setCommentDelete(null);
     } catch (err) {
       alert(saveErrorFromAxios(err));
+    } finally {
+      setExtraDeleteSaving(false);
     }
   };
 
@@ -2752,8 +2875,21 @@ export default function App() {
                     >
                       ← К мыслям
                     </button>
-                    {isInlineEditing('insight', opened.id) ? (
-                      <form onSubmit={saveInlineEdit} className="space-y-2">
+                      {String(insightDeleteId) === String(opened.id) ? (
+                        <div className="space-y-2">
+                          <h2 className="font-semibold text-warm-900 dark:text-warm-50">
+                            {opened.section_label || opened.title || 'Мысль'}
+                          </h2>
+                          <p className="whitespace-pre-wrap leading-relaxed text-sm">{opened.body_text}</p>
+                          <DeleteConfirm
+                            text="Удалить эту мысль безвозвратно?"
+                            saving={extraDeleteSaving}
+                            onYes={confirmInsightDelete}
+                            onNo={() => setInsightDeleteId(null)}
+                          />
+                        </div>
+                      ) : isInlineEditing('insight', opened.id) ? (
+                        <form onSubmit={saveInlineEdit} className="space-y-2">
                         <textarea
                           className={`${inputClass} min-h-[80px] text-sm`}
                           value={inlineEdit.text}
@@ -2817,7 +2953,7 @@ export default function App() {
                             className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
                             title="Удалить из мыслей"
                             aria-label="Удалить из мыслей"
-                            onClick={() => deleteInsight(opened.id)}
+                            onClick={() => requestInsightDelete(opened.id)}
                           >
                             <TrashIcon className="w-3.5 h-3.5" />
                           </button>
@@ -2839,26 +2975,78 @@ export default function App() {
                           {openedComments.map((comment) => (
                             <li
                               key={comment.id}
-                              className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3 flex items-start gap-2`}
+                              className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
                             >
-                              <div className="flex-1 min-w-0">
-                                <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
-                                <time className={`text-xs ${subtleText} mt-1 block`}>
-                                  {formatLocalDate(comment.created_at)}
-                                  {formatTime(comment.created_at)
-                                    ? ` · ${formatTime(comment.created_at)}`
-                                    : ''}
-                                </time>
-                              </div>
-                              <button
-                                type="button"
-                                className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
-                                title="Удалить комментарий"
-                                aria-label="Удалить комментарий"
-                                onClick={() => deleteInsightComment(comment)}
-                              >
-                                <TrashIcon className="w-3.5 h-3.5" />
-                              </button>
+                              {isCommentDeleting('insight', comment.id) ? (
+                                <div className="space-y-2">
+                                  <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
+                                  <DeleteConfirm
+                                    text="Удалить этот комментарий?"
+                                    saving={extraDeleteSaving}
+                                    onYes={confirmCommentDelete}
+                                    onNo={() => setCommentDelete(null)}
+                                  />
+                                </div>
+                              ) : isCommentEditing('insight', comment.id) ? (
+                                <form onSubmit={saveCommentEdit} className="space-y-2">
+                                  <textarea
+                                    className={`${inputClass} min-h-[80px] text-sm`}
+                                    value={commentEdit.text}
+                                    onChange={(e) =>
+                                      setCommentEdit((prev) => ({ ...prev, text: e.target.value }))
+                                    }
+                                    required
+                                  />
+                                  <div className="flex gap-2 flex-wrap">
+                                    <button
+                                      type="submit"
+                                      className={btnPrimary}
+                                      disabled={commentEditSaving || !commentEdit.text.trim()}
+                                    >
+                                      {commentEditSaving ? 'Сохранение…' : 'Сохранить'}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={habitActionBtn}
+                                      onClick={() => setCommentEdit(null)}
+                                    >
+                                      Отмена
+                                    </button>
+                                  </div>
+                                </form>
+                              ) : (
+                                <div className="flex items-start gap-2">
+                                  <div className="flex-1 min-w-0">
+                                    <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
+                                    <time className={`text-xs ${subtleText} mt-1 block`}>
+                                      {formatLocalDate(comment.created_at)}
+                                      {formatTime(comment.created_at)
+                                        ? ` · ${formatTime(comment.created_at)}`
+                                        : ''}
+                                    </time>
+                                  </div>
+                                  <div className="flex flex-col gap-0.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      className={archiveEntryIconBtn}
+                                      title="Изменить"
+                                      aria-label="Изменить комментарий"
+                                      onClick={() => startCommentEdit('insight', comment)}
+                                    >
+                                      <PencilIcon className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
+                                      title="Удалить"
+                                      aria-label="Удалить комментарий"
+                                      onClick={() => requestCommentDelete('insight', comment.id)}
+                                    >
+                                      <TrashIcon className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
                             </li>
                           ))}
                         </ul>
@@ -2897,7 +3085,18 @@ export default function App() {
                             key={`${item.source_type}-${item.id}`}
                             className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
                           >
-                            {isInlineEditing('insight', item.id) ? (
+                            {String(insightDeleteId) === String(item.id) ? (
+                              <div className="space-y-2">
+                                <p className="font-medium">{item.section_label || item.title}</p>
+                                <p className="whitespace-pre-wrap leading-relaxed line-clamp-3">{item.body_text}</p>
+                                <DeleteConfirm
+                                  text="Удалить эту мысль безвозвратно?"
+                                  saving={extraDeleteSaving}
+                                  onYes={confirmInsightDelete}
+                                  onNo={() => setInsightDeleteId(null)}
+                                />
+                              </div>
+                            ) : isInlineEditing('insight', item.id) ? (
                               <form onSubmit={saveInlineEdit} className="space-y-2">
                                 <textarea
                                   className={`${inputClass} min-h-[80px] text-sm`}
@@ -2968,7 +3167,7 @@ export default function App() {
                                     className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
                                     title="Удалить из мыслей"
                                     aria-label="Удалить из мыслей"
-                                    onClick={() => deleteInsight(item.id)}
+                                    onClick={() => requestInsightDelete(item.id)}
                                   >
                                     <TrashIcon className="w-3.5 h-3.5" />
                                   </button>
@@ -3004,7 +3203,20 @@ export default function App() {
                       >
                         ← К практикам
                       </button>
-                      {isInlineEditing('practice', opened.id) ? (
+                      {String(practiceDeleteId) === String(opened.id) ? (
+                        <div className="space-y-2">
+                          <h2 className="font-semibold text-warm-900 dark:text-warm-50">
+                            {opened.subtitle || 'Практика'}
+                          </h2>
+                          <p className="whitespace-pre-wrap leading-relaxed text-sm">{opened.description}</p>
+                          <DeleteConfirm
+                            text="Удалить эту практику безвозвратно?"
+                            saving={extraDeleteSaving}
+                            onYes={confirmPracticeDelete}
+                            onNo={() => setPracticeDeleteId(null)}
+                          />
+                        </div>
+                      ) : isInlineEditing('practice', opened.id) ? (
                         <form onSubmit={saveInlineEdit} className="space-y-2">
                           <textarea
                             className={`${inputClass} min-h-[80px] text-sm`}
@@ -3069,7 +3281,7 @@ export default function App() {
                               className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
                               title="Удалить"
                               aria-label="Удалить практику"
-                              onClick={() => deleteUserPractice(opened.id)}
+                              onClick={() => requestPracticeDelete(opened.id)}
                             >
                               <TrashIcon className="w-3.5 h-3.5" />
                             </button>
@@ -3091,26 +3303,78 @@ export default function App() {
                             {openedComments.map((comment) => (
                               <li
                                 key={comment.id}
-                                className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3 flex items-start gap-2`}
+                                className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
                               >
-                                <div className="flex-1 min-w-0">
-                                  <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
-                                  <time className={`text-xs ${subtleText} mt-1 block`}>
-                                    {formatLocalDate(comment.created_at)}
-                                    {formatTime(comment.created_at)
-                                      ? ` · ${formatTime(comment.created_at)}`
-                                      : ''}
-                                  </time>
-                                </div>
-                                <button
-                                  type="button"
-                                  className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
-                                  title="Удалить комментарий"
-                                  aria-label="Удалить комментарий"
-                                  onClick={() => deletePracticeComment(comment)}
-                                >
-                                  <TrashIcon className="w-3.5 h-3.5" />
-                                </button>
+                                {isCommentDeleting('practice', comment.id) ? (
+                                  <div className="space-y-2">
+                                    <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
+                                    <DeleteConfirm
+                                      text="Удалить этот комментарий?"
+                                      saving={extraDeleteSaving}
+                                      onYes={confirmCommentDelete}
+                                      onNo={() => setCommentDelete(null)}
+                                    />
+                                  </div>
+                                ) : isCommentEditing('practice', comment.id) ? (
+                                  <form onSubmit={saveCommentEdit} className="space-y-2">
+                                    <textarea
+                                      className={`${inputClass} min-h-[80px] text-sm`}
+                                      value={commentEdit.text}
+                                      onChange={(e) =>
+                                        setCommentEdit((prev) => ({ ...prev, text: e.target.value }))
+                                      }
+                                      required
+                                    />
+                                    <div className="flex gap-2 flex-wrap">
+                                      <button
+                                        type="submit"
+                                        className={btnPrimary}
+                                        disabled={commentEditSaving || !commentEdit.text.trim()}
+                                      >
+                                        {commentEditSaving ? 'Сохранение…' : 'Сохранить'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={habitActionBtn}
+                                        onClick={() => setCommentEdit(null)}
+                                      >
+                                        Отмена
+                                      </button>
+                                    </div>
+                                  </form>
+                                ) : (
+                                  <div className="flex items-start gap-2">
+                                    <div className="flex-1 min-w-0">
+                                      <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
+                                      <time className={`text-xs ${subtleText} mt-1 block`}>
+                                        {formatLocalDate(comment.created_at)}
+                                        {formatTime(comment.created_at)
+                                          ? ` · ${formatTime(comment.created_at)}`
+                                          : ''}
+                                      </time>
+                                    </div>
+                                    <div className="flex flex-col gap-0.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        className={archiveEntryIconBtn}
+                                        title="Изменить"
+                                        aria-label="Изменить комментарий"
+                                        onClick={() => startCommentEdit('practice', comment)}
+                                      >
+                                        <PencilIcon className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
+                                        title="Удалить"
+                                        aria-label="Удалить комментарий"
+                                        onClick={() => requestCommentDelete('practice', comment.id)}
+                                      >
+                                        <TrashIcon className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
                               </li>
                             ))}
                           </ul>
@@ -3168,7 +3432,20 @@ export default function App() {
                               key={p.id}
                               className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
                             >
-                              {isInlineEditing('practice', p.id) ? (
+                              {String(practiceDeleteId) === String(p.id) ? (
+                                <div className="space-y-2">
+                                  {p.subtitle ? (
+                                    <p className="font-semibold text-warm-900 dark:text-warm-50">{p.subtitle}</p>
+                                  ) : null}
+                                  <p className="whitespace-pre-wrap leading-relaxed line-clamp-3">{p.description}</p>
+                                  <DeleteConfirm
+                                    text="Удалить эту практику безвозвратно?"
+                                    saving={extraDeleteSaving}
+                                    onYes={confirmPracticeDelete}
+                                    onNo={() => setPracticeDeleteId(null)}
+                                  />
+                                </div>
+                              ) : isInlineEditing('practice', p.id) ? (
                                 <form onSubmit={saveInlineEdit} className="space-y-2">
                                   <textarea
                                     className={`${inputClass} min-h-[80px] text-sm`}
@@ -3243,7 +3520,7 @@ export default function App() {
                                       className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
                                       title="Удалить"
                                       aria-label="Удалить практику"
-                                      onClick={() => deleteUserPractice(p.id)}
+                                      onClick={() => requestPracticeDelete(p.id)}
                                     >
                                       <TrashIcon className="w-3.5 h-3.5" />
                                     </button>
