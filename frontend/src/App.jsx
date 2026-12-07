@@ -121,6 +121,7 @@ function dayJournalSectionsFromEntry(entry) {
         entryId,
         sectionId: 'gratitude',
         text,
+        liked: g?.liked == null ? null : Boolean(Number(g.liked)),
       });
     }
   });
@@ -137,6 +138,7 @@ function dayJournalSectionsFromEntry(entry) {
           entryId,
           sectionId,
           text,
+          liked: e?.liked == null ? null : Boolean(Number(e.liked)),
         });
       }
     });
@@ -146,6 +148,7 @@ function dayJournalSectionsFromEntry(entry) {
         entryId: 'legacy',
         sectionId,
         text: legacyText.trim(),
+        liked: null,
       });
     }
   };
@@ -550,6 +553,11 @@ function isJournalInsightLiked(insights, dateKey, block) {
   );
 }
 
+function isDayEntryLiked(block, insights, dateKey) {
+  if (block?.liked != null) return Boolean(block.liked);
+  return isJournalInsightLiked(insights, dateKey, block);
+}
+
 
 const emojiPeachClass = 'emoji-peach leading-none select-none';
 
@@ -627,6 +635,10 @@ export default function App() {
   const [canTitle, setCanTitle] = useState('');
   const [achievementTitle, setAchievementTitle] = useState('');
   const [practiceInsights, setPracticeInsights] = useState([]);
+  const [insightComments, setInsightComments] = useState([]);
+  const [openInsightId, setOpenInsightId] = useState(null);
+  const [insightCommentDraft, setInsightCommentDraft] = useState('');
+  const [insightCommentSaving, setInsightCommentSaving] = useState(false);
   const [userPractices, setUserPractices] = useState([]);
   const [practiceComments, setPracticeComments] = useState([]);
   const [openPracticeId, setOpenPracticeId] = useState(null);
@@ -743,6 +755,7 @@ export default function App() {
       setBasics(data.basics || []);
       setAchievements(data.achievements || []);
       setPracticeInsights(data.practice_insights || []);
+      setInsightComments(data.insight_comments || []);
       setUserPractices(data.user_practices || []);
       setPracticeComments(data.practice_comments || []);
       setDiary(data.diary || []);
@@ -1171,6 +1184,13 @@ export default function App() {
         text: item.description,
         subtitle: item.subtitle || '',
       });
+    } else if (type === 'insight') {
+      setInlineEdit({
+        type,
+        id: item.id,
+        text: item.body_text,
+        subtitle: item.section_label || item.title || '',
+      });
     }
   };
 
@@ -1227,6 +1247,20 @@ export default function App() {
             subtitle: (inlineEdit.subtitle || '').trim(),
           }));
           setUserPractices((prev) =>
+            prev.map((p) =>
+              Number(p.id) === Number(id)
+                ? { ...p, ...data, comment_count: data.comment_count ?? p.comment_count }
+                : p
+            )
+          );
+          break;
+        case 'insight':
+          ({ data } = await axios.put(`/api/insights/${id}`, {
+            body_text: inlineEdit.text.trim(),
+            title: (inlineEdit.subtitle || '').trim(),
+            section_label: (inlineEdit.subtitle || '').trim(),
+          }));
+          setPracticeInsights((prev) =>
             prev.map((p) =>
               Number(p.id) === Number(id)
                 ? { ...p, ...data, comment_count: data.comment_count ?? p.comment_count }
@@ -1550,7 +1584,7 @@ export default function App() {
   };
 
   const toggleJournalEntryLike = async (dateKey, block) => {
-    const liked = !isJournalInsightLiked(practiceInsights, dateKey, block);
+    const liked = !isDayEntryLiked(block, practiceInsights, dateKey);
     try {
       const { data } = await axios.post('/api/day-journal/entry/like', {
         entry_date: normalizeDateKey(dateKey),
@@ -1561,7 +1595,8 @@ export default function App() {
         section_label: block.title,
         liked,
       });
-      setPracticeInsights(data.practice_insights || []);
+      if (data.practice_insights) setPracticeInsights(data.practice_insights);
+      if (data.day_journal) applyDayJournalResponse(data.day_journal);
     } catch (err) {
       alert(saveErrorFromAxios(err));
     }
@@ -1646,6 +1681,95 @@ export default function App() {
       alert(saveErrorFromAxios(err));
     } finally {
       setPracticeCommentSaving(false);
+    }
+  };
+
+  const commentsForInsight = (insightId) =>
+    insightComments.filter((c) => String(c.insight_id) === String(insightId));
+
+  const insightCommentCount = (item) => {
+    const loaded = commentsForInsight(item.id).length;
+    if (loaded > 0) return loaded;
+    return Number(item.comment_count) || 0;
+  };
+
+  const openInsight = (item) => {
+    setOpenInsightId(item.id);
+    setInsightCommentDraft('');
+  };
+
+  const closeOpenInsight = () => {
+    setOpenInsightId(null);
+    setInsightCommentDraft('');
+    cancelInlineEdit();
+  };
+
+  const toggleInsightLike = async (item) => {
+    const liked = !Boolean(Number(item.liked));
+    try {
+      await axios.post(`/api/insights/${item.id}/like`, { liked });
+      setPracticeInsights((prev) =>
+        prev.map((p) =>
+          String(p.id) === String(item.id) ? { ...p, liked: liked ? 1 : 0 } : p
+        )
+      );
+    } catch (err) {
+      alert(saveErrorFromAxios(err));
+    }
+  };
+
+  const deleteInsight = async (id) => {
+    try {
+      await axios.post(`/api/insights/${id}/delete`);
+      setPracticeInsights((prev) => prev.filter((p) => String(p.id) !== String(id)));
+      setInsightComments((prev) =>
+        prev.filter((c) => String(c.insight_id) !== String(id))
+      );
+      if (String(openInsightId) === String(id)) {
+        setOpenInsightId(null);
+        setInsightCommentDraft('');
+      }
+    } catch (err) {
+      alert(saveErrorFromAxios(err));
+    }
+  };
+
+  const saveInsightComment = async (e) => {
+    e.preventDefault();
+    const text = insightCommentDraft.trim();
+    if (!text || insightCommentSaving || openInsightId == null) return;
+    setInsightCommentSaving(true);
+    try {
+      const { data } = await axios.post(`/api/insights/${openInsightId}/comments`, { text });
+      setInsightComments((prev) => [...prev, data]);
+      setPracticeInsights((prev) =>
+        prev.map((p) =>
+          String(p.id) === String(openInsightId)
+            ? { ...p, comment_count: (Number(p.comment_count) || 0) + 1 }
+            : p
+        )
+      );
+      setInsightCommentDraft('');
+    } catch (err) {
+      alert(saveErrorFromAxios(err));
+    } finally {
+      setInsightCommentSaving(false);
+    }
+  };
+
+  const deleteInsightComment = async (comment) => {
+    try {
+      await axios.post(`/api/insights/comments/${comment.id}/delete`);
+      setInsightComments((prev) => prev.filter((c) => String(c.id) !== String(comment.id)));
+      setPracticeInsights((prev) =>
+        prev.map((p) =>
+          String(p.id) === String(comment.insight_id)
+            ? { ...p, comment_count: Math.max(0, (Number(p.comment_count) || 1) - 1) }
+            : p
+        )
+      );
+    } catch (err) {
+      alert(saveErrorFromAxios(err));
     }
   };
 
@@ -2601,30 +2725,256 @@ export default function App() {
 
         {currentScreen === 'insights' && (
           <section className={cardClass}>
-            <h2 className="font-semibold mb-1">Мысли и идеи</h2>
-            <p className={`text-sm mb-4 ${mutedText}`}>
-              Сюда попадают записи, отмеченные сердечком в «Достижениях» и в архиве «Твой день».
-            </p>
-            {practiceInsights.length === 0 ? (
-              <p className={`text-sm ${mutedText}`}>Пока нет отмеченных записей</p>
-            ) : (
-              <ul className="space-y-3">
-                {practiceInsights.map((item) => (
-                  <li
-                    key={`${item.source_type}-${item.id}`}
-                    className={`text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}>
-                    <p className="font-medium mb-1 flex items-center gap-1.5">
-                      <HeartIcon className="w-4 h-4 text-rose-500 shrink-0" filled />
-                      {item.section_label || item.title}
-                    </p>
-                    <p className="whitespace-pre-wrap leading-relaxed">{item.body_text}</p>
-                    <p className={`text-xs mt-2 ${subtleText}`}>
-                      {formatLocalDate(item.created_at)}
-                    </p>
-                  </li>
-                ))}
-              </ul>
-            )}
+            {(() => {
+              const opened = practiceInsights.find(
+                (item) => String(item.id) === String(openInsightId)
+              );
+              if (opened) {
+                const openedComments = commentsForInsight(opened.id);
+                return (
+                  <>
+                    <button
+                      type="button"
+                      className={`${habitActionBtn} mb-4`}
+                      onClick={closeOpenInsight}
+                    >
+                      ← К мыслям
+                    </button>
+                    {isInlineEditing('insight', opened.id) ? (
+                      <form onSubmit={saveInlineEdit} className="space-y-2">
+                        <textarea
+                          className={`${inputClass} min-h-[80px] text-sm`}
+                          value={inlineEdit.text}
+                          onChange={(e) => patchInlineEdit({ text: e.target.value })}
+                          required
+                        />
+                        <input
+                          className={inputClass}
+                          placeholder="Название (необязательно)"
+                          value={inlineEdit.subtitle || ''}
+                          onChange={(e) => patchInlineEdit({ subtitle: e.target.value })}
+                        />
+                        {inlineEditError && (
+                          <p className="text-sm text-accent-700 dark:text-accent-400">
+                            {inlineEditError}
+                          </p>
+                        )}
+                        <div className="flex gap-2 flex-wrap">
+                          <button type="submit" className={btnPrimary}>Сохранить</button>
+                          <button type="button" className={habitActionBtn} onClick={cancelInlineEdit}>
+                            Отмена
+                          </button>
+                        </div>
+                      </form>
+                    ) : (
+                      <div className="flex items-start gap-2">
+                        <div className="flex-1 min-w-0">
+                          <h2 className="font-semibold mb-2 text-warm-900 dark:text-warm-50">
+                            {opened.section_label || opened.title || 'Мысль'}
+                          </h2>
+                          <p className="whitespace-pre-wrap leading-relaxed text-sm">
+                            {opened.body_text}
+                          </p>
+                          <time className={`text-xs ${subtleText} mt-2 block`}>
+                            {formatLocalDate(opened.created_at)}
+                          </time>
+                        </div>
+                        <div className="flex flex-col gap-0.5 shrink-0">
+                          <button
+                            type="button"
+                            className={`${archiveEntryIconBtn} ${
+                              Boolean(Number(opened.liked)) ? 'text-rose-500 dark:text-rose-300' : ''
+                            }`}
+                            title={Boolean(Number(opened.liked)) ? 'Убрать отметку' : 'Нравится'}
+                            aria-label="Нравится"
+                            onClick={() => toggleInsightLike(opened)}
+                          >
+                            <HeartIcon className="w-3.5 h-3.5" filled={Boolean(Number(opened.liked))} />
+                          </button>
+                          <button
+                            type="button"
+                            className={archiveEntryIconBtn}
+                            title="Изменить"
+                            aria-label="Изменить мысль"
+                            onClick={() => startInlineEdit('insight', opened)}
+                          >
+                            <PencilIcon className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
+                            title="Удалить из мыслей"
+                            aria-label="Удалить из мыслей"
+                            onClick={() => deleteInsight(opened.id)}
+                          >
+                            <TrashIcon className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                    <div className={`mt-6 border-t ${borderDivider} pt-4`}>
+                      <h3 className="font-semibold mb-3 flex items-center gap-2 text-sm">
+                        <CommentIcon className="w-4 h-4" />
+                        Комментарии
+                        {openedComments.length > 0 ? (
+                          <span className={subtleText}>{openedComments.length}</span>
+                        ) : null}
+                      </h3>
+                      {openedComments.length === 0 ? (
+                        <p className={`text-sm mb-3 ${mutedText}`}>Пока нет комментариев</p>
+                      ) : (
+                        <ul className="space-y-2 mb-4">
+                          {openedComments.map((comment) => (
+                            <li
+                              key={comment.id}
+                              className={`text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3 flex items-start gap-2`}
+                            >
+                              <div className="flex-1 min-w-0">
+                                <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
+                                <time className={`text-xs ${subtleText} mt-1 block`}>
+                                  {formatLocalDate(comment.created_at)}
+                                  {formatTime(comment.created_at)
+                                    ? ` · ${formatTime(comment.created_at)}`
+                                    : ''}
+                                </time>
+                              </div>
+                              <button
+                                type="button"
+                                className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
+                                title="Удалить комментарий"
+                                aria-label="Удалить комментарий"
+                                onClick={() => deleteInsightComment(comment)}
+                              >
+                                <TrashIcon className="w-3.5 h-3.5" />
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      <form onSubmit={saveInsightComment} className="space-y-2">
+                        <textarea
+                          className={`${inputClass} min-h-[80px]`}
+                          placeholder="Написать комментарий…"
+                          value={insightCommentDraft}
+                          onChange={(e) => setInsightCommentDraft(e.target.value)}
+                          required
+                        />
+                        <button
+                          type="submit"
+                          className={btnPrimary}
+                          disabled={insightCommentSaving || !insightCommentDraft.trim()}
+                        >
+                          {insightCommentSaving ? 'Сохранение…' : 'Добавить комментарий'}
+                        </button>
+                      </form>
+                    </div>
+                  </>
+                );
+              }
+              return (
+                <>
+                  <h2 className="font-semibold mb-1">Мысли и идеи</h2>
+                  <p className={`text-sm mb-4 ${mutedText}`}>
+                    Сюда попадают записи, отмеченные сердечком. Удаление здесь не трогает записи
+                    в «Твой день», и наоборот.
+                  </p>
+                  {practiceInsights.length === 0 ? (
+                    <p className={`text-sm ${mutedText}`}>Пока нет отмеченных записей</p>
+                  ) : (
+                    <ul className="space-y-3">
+                      {practiceInsights.map((item) => {
+                        const count = insightCommentCount(item);
+                        return (
+                          <li
+                            key={`${item.source_type}-${item.id}`}
+                            className={`text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
+                          >
+                            {isInlineEditing('insight', item.id) ? (
+                              <form onSubmit={saveInlineEdit} className="space-y-2">
+                                <textarea
+                                  className={`${inputClass} min-h-[80px] text-sm`}
+                                  value={inlineEdit.text}
+                                  onChange={(e) => patchInlineEdit({ text: e.target.value })}
+                                  required
+                                />
+                                <input
+                                  className={inputClass}
+                                  placeholder="Название (необязательно)"
+                                  value={inlineEdit.subtitle || ''}
+                                  onChange={(e) => patchInlineEdit({ subtitle: e.target.value })}
+                                />
+                                {inlineEditError && (
+                                  <p className="text-sm text-accent-700 dark:text-accent-400">
+                                    {inlineEditError}
+                                  </p>
+                                )}
+                                <div className="flex gap-2 flex-wrap">
+                                  <button type="submit" className={btnPrimary}>Сохранить</button>
+                                  <button type="button" className={habitActionBtn} onClick={cancelInlineEdit}>
+                                    Отмена
+                                  </button>
+                                </div>
+                              </form>
+                            ) : (
+                              <div className="flex items-start gap-2">
+                                <button
+                                  type="button"
+                                  className="flex-1 min-w-0 text-left touch-manipulation"
+                                  onClick={() => openInsight(item)}
+                                >
+                                  <p className="font-medium mb-1">{item.section_label || item.title}</p>
+                                  <p className="whitespace-pre-wrap leading-relaxed line-clamp-3">
+                                    {item.body_text}
+                                  </p>
+                                  <div className={`text-xs ${subtleText} mt-2 flex items-center gap-3`}>
+                                    <time>{formatLocalDate(item.created_at)}</time>
+                                    <span className="inline-flex items-center gap-1">
+                                      <CommentIcon className="w-3.5 h-3.5" />
+                                      {count > 0 ? count : null}
+                                    </span>
+                                  </div>
+                                </button>
+                                <div className="flex flex-col gap-0.5 shrink-0">
+                                  <button
+                                    type="button"
+                                    className={`${archiveEntryIconBtn} ${
+                                      Boolean(Number(item.liked)) ? 'text-rose-500 dark:text-rose-300' : ''
+                                    }`}
+                                    title={Boolean(Number(item.liked)) ? 'Убрать отметку' : 'Нравится'}
+                                    aria-label="Нравится"
+                                    onClick={() => toggleInsightLike(item)}
+                                  >
+                                    <HeartIcon className="w-3.5 h-3.5" filled={Boolean(Number(item.liked))} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={archiveEntryIconBtn}
+                                    title="Изменить"
+                                    aria-label="Изменить мысль"
+                                    onClick={() => startInlineEdit('insight', item)}
+                                  >
+                                    <PencilIcon className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
+                                    title="Удалить из мыслей"
+                                    aria-label="Удалить из мыслей"
+                                    onClick={() => deleteInsight(item.id)}
+                                  >
+                                    <TrashIcon className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </>
+              );
+            })()}
           </section>
         )}
 
@@ -3346,30 +3696,22 @@ export default function App() {
                                           <button
                                             type="button"
                                             className={`${archiveEntryIconBtn} ${
-                                              isJournalInsightLiked(practiceInsights, key, block)
+                                              isDayEntryLiked(block, practiceInsights, key)
                                                 ? 'text-rose-500 dark:text-rose-300'
                                                 : ''
                                             }`}
                                             title={
-                                              isJournalInsightLiked(practiceInsights, key, block)
-                                                ? 'Убрать из мыслей'
+                                              isDayEntryLiked(block, practiceInsights, key)
+                                                ? 'Убрать отметку'
                                                 : 'Нравится'
                                             }
                                             aria-label="Нравится"
-                                            aria-pressed={isJournalInsightLiked(
-                                              practiceInsights,
-                                              key,
-                                              block
-                                            )}
+                                            aria-pressed={isDayEntryLiked(block, practiceInsights, key)}
                                             onClick={() => toggleJournalEntryLike(key, block)}
                                           >
                                             <HeartIcon
                                               className="w-3.5 h-3.5"
-                                              filled={isJournalInsightLiked(
-                                                practiceInsights,
-                                                key,
-                                                block
-                                              )}
+                                              filled={isDayEntryLiked(block, practiceInsights, key)}
                                             />
                                           </button>
                                           <button

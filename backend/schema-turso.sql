@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS practice_insights (
     title TEXT NOT NULL,
     body_text TEXT NOT NULL DEFAULT '',
     section_label TEXT NOT NULL DEFAULT '',
+    liked INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -103,6 +104,17 @@ CREATE TABLE IF NOT EXISTS practice_comments (
 
 CREATE INDEX IF NOT EXISTS practice_comments_practice_idx
   ON practice_comments (user_id, practice_id);
+
+CREATE TABLE IF NOT EXISTS insight_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    insight_id INTEGER NOT NULL REFERENCES practice_insights(id) ON DELETE CASCADE,
+    body_text TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS insight_comments_insight_idx
+  ON insight_comments (user_id, insight_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS achievements_habit_milestone_uidx
   ON achievements (user_id, habit_id, milestone_day)

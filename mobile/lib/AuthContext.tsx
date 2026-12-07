@@ -33,10 +33,18 @@ export type UserData = {
     body_text: string;
     section_label?: string;
     created_at: string;
+    liked?: number;
+    comment_count?: number;
     achievement_id?: number;
     entry_date?: string;
     journal_section?: string;
     journal_entry_id?: string;
+  }>;
+  insight_comments?: Array<{
+    id: number;
+    insight_id: number;
+    body_text: string;
+    created_at: string;
   }>;
   user_practices?: Array<{
     id: number;
