@@ -13,162 +13,163 @@
   }
 
   ::selection {
-    background-color: #FE845C;
-    color: #2C1810;
+    background-color: #FD9B23;
+    color: #1C1C22;
   }
 
   html.dark ::selection {
-    background-color: rgb(253 195 0 / 0.45);
-    color: #FECCB5;
+    background-color: rgb(253 155 35 / 0.45);
+    color: #FDF8EB;
   }
 }
 
 body {
   min-height: 100vh;
-  color: #2C1810;
-  background-color: #FECCB5;
+  color: #1C1C22;
+  background-color: #FDF8EB;
   background-image: linear-gradient(
     165deg,
-    #FECCB5 0%,
-    #FDD798 48%,
-    #FDC300 100%
+    #FDF8EB 0%,
+    #FDE6C5 48%,
+    #FCD19D 100%
   );
 }
 
 html.dark {
-  color: #FECCB5;
+  color: #FDF8EB;
 }
 
 html.dark body {
-  color: #FECCB5;
-  background-color: #2C1810;
+  color: #FDF8EB;
+  background-color: #141418;
   background-image:
-    radial-gradient(ellipse 110% 70% at 50% -15%, rgb(252 149 0 / 0.28) 0%, transparent 52%),
-    radial-gradient(ellipse 80% 50% at 100% 100%, rgb(254 132 92 / 0.18) 0%, transparent 45%),
-    linear-gradient(168deg, #1F110C 0%, #2C1810 42%, #3D2214 100%);
+    radial-gradient(ellipse 110% 70% at 50% -15%, rgb(253 155 35 / 0.16) 0%, transparent 52%),
+    radial-gradient(ellipse 80% 50% at 100% 100%, rgb(226 130 80 / 0.1) 0%, transparent 45%),
+    linear-gradient(168deg, #101014 0%, #141418 40%, #1C1C22 100%);
 }
 
 @layer components {
   .app-card {
-    border-color: #FE845C;
-    background-color: #FDD798;
+    border-color: #E28250;
+    background-color: #FDE6C5;
   }
 
   .app-input {
-    border-color: #FE845C;
-    background-color: #FECCB5;
-    color: #2C1810;
+    border-color: #E28250;
+    background-color: #FDF8EB;
+    color: #1C1C22;
   }
 
   .nav-link-active {
-    background-color: #FC9500;
-    border: 1px solid #FE845C;
-    color: #2C1810;
-    box-shadow: 0 1px 2px rgb(252 149 0 / 0.35);
+    background-color: #FD9B23;
+    border: 1px solid #E28250;
+    color: #1C1C22;
+    box-shadow: 0 1px 2px rgb(226 130 80 / 0.28);
   }
 
   html.dark .nav-link-active {
-    background-color: #FC9500;
-    border-color: rgb(254 132 92 / 0.55);
-    color: #2C1810;
+    background-color: #FD9B23;
+    border-color: rgb(226 130 80 / 0.55);
+    color: #1C1C22;
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
   }
 
   html.dark .app-card:not(.habit-fill-will-do):not(.habit-fill-wont-do) {
-    background-color: #3D2214;
-    border-color: rgb(254 132 92 / 0.45);
-    color: #FECCB5;
-    box-shadow: 0 1px 0 rgb(31 17 12 / 0.45);
+    background-color: #1C1C22;
+    border-color: rgb(253 155 35 / 0.35);
+    color: #FDF8EB;
+    box-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
   }
 
   .app-card.habit-fill-will-do {
     background-image: linear-gradient(
       145deg,
-      #FECCB5 0%,
-      #FDD798 50%,
-      #FDC300 100%
+      #FDF8EB 0%,
+      #FDE6C5 50%,
+      #FCD19D 100%
     );
-    background-color: #FDD798;
-    border-color: #FC9500;
-    box-shadow: 0 1px 0 rgb(253 195 0 / 0.35);
+    background-color: #FDE6C5;
+    border-color: #FD9B23;
+    box-shadow: 0 1px 0 rgb(253 155 35 / 0.28);
   }
 
   .app-card.habit-fill-wont-do {
     background-image: linear-gradient(
       145deg,
-      #FECCB5 0%,
-      #FE845C 55%,
-      #FDD798 100%
+      #FDE6C5 0%,
+      #FCD19D 50%,
+      #E28250 100%
     );
-    background-color: #FECCB5;
-    border-color: #FE845C;
-    box-shadow: 0 1px 0 rgb(254 132 92 / 0.3);
+    background-color: #FCD19D;
+    border-color: #E28250;
+    box-shadow: 0 1px 0 rgb(226 130 80 / 0.28);
   }
 
   html.dark .app-card.habit-fill-will-do {
     background-image: linear-gradient(
       145deg,
-      rgb(253 195 0 / 0.28) 0%,
-      rgb(44 24 16 / 0.94) 100%
+      rgb(253 155 35 / 0.18) 0%,
+      rgb(28 28 34 / 0.96) 100%
     );
-    background-color: #3D2214;
-    border-color: rgb(253 195 0 / 0.45);
-    box-shadow: inset 0 1px 0 rgb(253 195 0 / 0.1);
+    background-color: #1C1C22;
+    border-color: rgb(253 155 35 / 0.4);
+    box-shadow: inset 0 1px 0 rgb(253 155 35 / 0.08);
   }
 
   html.dark .app-card.habit-fill-wont-do {
     background-image: linear-gradient(
       145deg,
-      rgb(254 132 92 / 0.24) 0%,
-      rgb(31 17 12 / 0.94) 100%
+      rgb(226 130 80 / 0.16) 0%,
+      rgb(20 20 24 / 0.96) 100%
     );
-    background-color: #2C1810;
-    border-color: rgb(254 132 92 / 0.4);
-    box-shadow: inset 0 1px 0 rgb(254 132 92 / 0.1);
+    background-color: #18181C;
+    border-color: rgb(226 130 80 / 0.38);
+    box-shadow: inset 0 1px 0 rgb(226 130 80 / 0.08);
   }
 
   html.dark .app-input {
-    background-color: #2C1810;
-    border-color: rgb(254 132 92 / 0.4);
-    color: #FECCB5;
+    background-color: #141418;
+    border-color: rgb(253 155 35 / 0.32);
+    color: #FDF8EB;
   }
 
   html.dark .app-input::placeholder {
-    color: #FDD798;
+    color: #FCD19D;
   }
 
   .btn-peach {
-    background-color: #FC9500;
-    color: #2C1810;
+    background-color: #FD9B23;
+    color: #1C1C22;
     font-weight: 600;
-    border: 1px solid #FE845C;
+    border: 1px solid #E28250;
   }
 
   .btn-peach:hover {
-    background-color: #FE845C;
-    color: #2C1810;
+    background-color: #E28250;
+    color: #FDF8EB;
   }
 
   html.dark .btn-peach {
-    background-color: #FC9500;
-    border-color: rgb(254 132 92 / 0.65);
-    color: #2C1810;
+    background-color: #FD9B23;
+    border-color: rgb(226 130 80 / 0.65);
+    color: #1C1C22;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
   }
 
   html.dark .btn-peach:hover {
-    background-color: #FE845C;
+    background-color: #E28250;
+    color: #FDF8EB;
   }
 
   .emoji-peach {
     display: inline-block;
     line-height: 1;
-    filter: sepia(0.35) saturate(1.6) hue-rotate(350deg) brightness(1.06)
+    filter: sepia(0.28) saturate(1.5) hue-rotate(352deg) brightness(1.06)
       contrast(0.96);
   }
 
   html.dark .emoji-peach {
-    filter: sepia(0.4) saturate(1.45) hue-rotate(350deg) brightness(1.12)
+    filter: sepia(0.22) saturate(1.35) hue-rotate(352deg) brightness(1.12)
       contrast(0.92);
   }
 }
@@ -176,10 +177,10 @@ html.dark body {
 @layer utilities {
   .scrollbar-calm {
     scrollbar-width: thin;
-    scrollbar-color: rgb(252 149 0 / 0.7) transparent;
+    scrollbar-color: rgb(253 155 35 / 0.7) transparent;
   }
 
   html.dark .scrollbar-calm {
-    scrollbar-color: rgb(254 132 92 / 0.55) transparent;
+    scrollbar-color: rgb(226 130 80 / 0.5) transparent;
   }
 }
