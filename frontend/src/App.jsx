@@ -221,7 +221,7 @@ function PencilIcon({ className = 'w-4 h-4 shrink-0' }) {
 function HeartIcon({ className = 'w-4 h-4 shrink-0', filled = false }) {
   return (
     <svg
-      className={className}
+      className={`${className} ${filled ? 'text-accent-500' : ''}`}
       viewBox="0 0 24 24"
       fill={filled ? 'currentColor' : 'none'}
       stroke="currentColor"
@@ -1968,7 +1968,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen pb-40 md:pb-8">
-      <header className={`sticky top-0 z-10 bg-ivory/80 dark:bg-cocoa-950/92 backdrop-blur-md border-b ${borderFrame} shadow-soft dark:shadow-none`}>
+      <header className={`sticky top-0 z-50 bg-ivory/95 dark:bg-cocoa-950/95 backdrop-blur-md border-b ${borderFrame} shadow-soft dark:shadow-none`}>
         <div className="w-full max-w-none px-3 sm:px-4 py-3 flex items-center justify-between">
           <h1 className="font-bold text-lg text-warm-900 dark:text-warm-50">Мой Путь</h1>
           <div className="flex items-center gap-2">
@@ -2692,7 +2692,7 @@ export default function App() {
                         {String(a.type) === 'habit_archive' ? (
                           <button
                             type="button"
-                            className={`${archiveEntryIconBtn} relative z-10 touch-manipulation`}
+                            className={`${archiveEntryIconBtn} touch-manipulation`}
                             title="Восстановить"
                             aria-label="Восстановить привычку на главной"
                             disabled={habitRestoreId != null}
@@ -2885,11 +2885,7 @@ export default function App() {
               }
               return (
                 <>
-                  <h2 className="font-semibold mb-1">Мысли и идеи</h2>
-                  <p className={`text-sm mb-4 ${mutedText}`}>
-                    Сюда попадают записи, отмеченные сердечком. Удаление здесь не трогает записи
-                    в «Твой день», и наоборот.
-                  </p>
+                  <h2 className="font-semibold mb-4">Мысли и идеи</h2>
                   {practiceInsights.length === 0 ? (
                     <p className={`text-sm ${mutedText}`}>Пока нет отмеченных записей</p>
                   ) : (
@@ -3543,7 +3539,7 @@ export default function App() {
               {dayJournalSectionFeedback('note')}
               <button
                 type="button"
-                className={`${btnPrimary} mt-3 touch-manipulation relative z-10`}
+                className={`${btnPrimary} mt-3 touch-manipulation`}
                 disabled={Boolean(dayJournalSavingSection)}
                 onClick={() => saveDayJournalSection('note')}
               >
@@ -3551,7 +3547,7 @@ export default function App() {
               </button>
             </section>
 
-            <section className={`${cardClass} relative z-10`}>
+            <section className={cardClass}>
               <h3 className="font-semibold mb-3">Записи по дням</h3>
               <ul className="space-y-1 pb-4">
                 {dayJournalListDates(dayJournals).map((dateKey) => {
@@ -3591,7 +3587,7 @@ export default function App() {
                         </button>
                         <button
                           type="button"
-                          className={`${habitActionBtn} touch-manipulation relative z-10 shrink-0`}
+                          className={`${habitActionBtn} touch-manipulation shrink-0`}
                           aria-expanded={expanded}
                           onClick={() => toggleJournalArchive(key)}
                         >
