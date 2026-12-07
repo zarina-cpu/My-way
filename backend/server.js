@@ -339,9 +339,55 @@ setupOAuth(app, { pool, signToken });
 
 // --- User data ---
 
+let practiceCommentsEnsured = false;
+
+async function ensurePracticeCommentsTable() {
+  if (practiceCommentsEnsured) return;
+  const sql = pool.isTurso
+    ? `CREATE TABLE IF NOT EXISTS practice_comments (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         user_id INTEGER NOT NULL,
+         practice_id INTEGER NOT NULL,
+         body_text TEXT NOT NULL,
+         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+       )`
+    : `CREATE TABLE IF NOT EXISTS practice_comments (
+         id SERIAL PRIMARY KEY,
+         user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+         practice_id INT NOT NULL,
+         body_text TEXT NOT NULL,
+         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+       )`;
+  await pool.query(sql);
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS practice_comments_practice_idx
+       ON practice_comments (user_id, practice_id)`
+    )
+    .catch(() => {});
+  practiceCommentsEnsured = true;
+}
+
+async function fetchPracticeComments(userId, practiceId) {
+  await ensurePracticeCommentsTable();
+  const sql = practiceId
+    ? `SELECT id, practice_id, body_text, created_at
+       FROM practice_comments
+       WHERE user_id = $1 AND practice_id = $2
+       ORDER BY created_at ASC`
+    : `SELECT id, practice_id, body_text, created_at
+       FROM practice_comments
+       WHERE user_id = $1
+       ORDER BY created_at ASC`;
+  const args = practiceId ? [userId, practiceId] : [userId];
+  const list = await pool.query(sql, args);
+  return list.rows.map((r) => serializeRowTimestamps(r, ['created_at']));
+}
+
 app.get('/api/user/data', authenticateToken, async (req, res) => {
   try {
     const userId = req.user.id;
+    await ensurePracticeCommentsTable().catch(() => {});
     const profileResult = await pool.query(
       'SELECT email, phone, avatar_url, avatar_source, oauth_provider FROM users WHERE id = $1',
       [userId]
@@ -357,8 +403,14 @@ app.get('/api/user/data', authenticateToken, async (req, res) => {
         [userId]
       ),
       pool.query(
-        'SELECT id, type, title, created_at FROM basics WHERE user_id = $1 ORDER BY created_at DESC',
+        `SELECT id, type, title, created_at, COALESCE(liked, 0) AS liked
+         FROM basics WHERE user_id = $1 ORDER BY created_at DESC`,
         [userId]
+      ).catch(async () =>
+        pool.query(
+          'SELECT id, type, title, created_at FROM basics WHERE user_id = $1 ORDER BY created_at DESC',
+          [userId]
+        )
       ),
     ]);
 
@@ -368,13 +420,52 @@ app.get('/api/user/data', authenticateToken, async (req, res) => {
       console.error('Habit milestone sync skipped:', syncErr.message);
     }
 
-    const [achievements, diary, dayJournals] = await Promise.all([
-      pool.query(
-        `SELECT id, title, type, completed_at, habit_id, milestone_day, habit_snapshot,
-                COALESCE(hidden_from_hall, 0) AS hidden_from_hall
-         FROM achievements WHERE user_id = $1 ORDER BY completed_at DESC`,
-        [userId]
-      ),
+    const achievementsQuery = async () => {
+      try {
+        return await pool.query(
+          `SELECT id, title, type, completed_at, habit_id, milestone_day, habit_snapshot,
+                  COALESCE(hidden_from_hall, 0) AS hidden_from_hall,
+                  COALESCE(liked, 0) AS liked
+           FROM achievements WHERE user_id = $1 ORDER BY completed_at DESC`,
+          [userId]
+        );
+      } catch (err) {
+        if (!/no such column:\s*liked/i.test(String(err.message || err))) throw err;
+        const fallback = await pool.query(
+          `SELECT id, title, type, completed_at, habit_id, milestone_day, habit_snapshot,
+                  COALESCE(hidden_from_hall, 0) AS hidden_from_hall
+           FROM achievements WHERE user_id = $1 ORDER BY completed_at DESC`,
+          [userId]
+        );
+        fallback.rows = fallback.rows.map((row) => ({ ...row, liked: 0 }));
+        return fallback;
+      }
+    };
+
+    const userPracticesQuery = async () => {
+      try {
+        return await pool.query(
+          `SELECT id, subtitle, description, created_at, COALESCE(liked, 0) AS liked,
+                  (SELECT COUNT(*) FROM practice_comments c
+                    WHERE c.practice_id = user_practices.id AND c.user_id = $1) AS comment_count
+           FROM user_practices WHERE user_id = $1 ORDER BY created_at DESC`,
+          [userId]
+        );
+      } catch {
+        try {
+          return await pool.query(
+            `SELECT id, subtitle, description, created_at, COALESCE(liked, 0) AS liked
+             FROM user_practices WHERE user_id = $1 ORDER BY created_at DESC`,
+            [userId]
+          );
+        } catch {
+          return { rows: [] };
+        }
+      }
+    };
+
+    const [achievements, diary, dayJournals, practiceInsights, userPractices, practiceComments] = await Promise.all([
+      achievementsQuery(),
       pool.query(
         'SELECT id, text_reflection, created_at FROM diary_entries WHERE user_id = $1 ORDER BY created_at DESC',
         [userId]
@@ -386,16 +477,38 @@ app.get('/api/user/data', authenticateToken, async (req, res) => {
          FROM day_journals WHERE user_id = $1 ORDER BY entry_date DESC`,
         [userId]
       ),
+      pool
+        .query(
+          `SELECT id, source_type, achievement_id, entry_date, journal_section, journal_entry_id,
+                  title, body_text, section_label, created_at
+           FROM practice_insights WHERE user_id = $1 ORDER BY created_at DESC`,
+          [userId]
+        )
+        .catch(() => ({ rows: [] })),
+      userPracticesQuery(),
+      fetchPracticeComments(userId).catch(() => []),
     ]);
 
     res.json({
       user: profileRow ? userProfilePayload(profileRow) : null,
       moods: moods.rows.map((r) => serializeRowTimestamps(r, ['created_at'])),
       habits: habitsResult.rows.map(serializeHabitRow),
-      basics: basics.rows.map((r) => serializeRowTimestamps(r, ['created_at'])),
+      basics: basics.rows.map((r) =>
+        serializeRowTimestamps({ liked: r.liked ?? 0, ...r }, ['created_at'])
+      ),
       achievements: achievements.rows.map((r) => serializeRowTimestamps(r, ['completed_at'])),
       diary: diary.rows.map((r) => serializeRowTimestamps(r, ['created_at'])),
       day_journals: dayJournals.rows.map(serializeDayJournalRow),
+      practice_insights: (practiceInsights.rows || []).map((r) =>
+        serializeRowTimestamps(r, ['created_at'])
+      ),
+      user_practices: (userPractices.rows || []).map((r) =>
+        serializeRowTimestamps(
+          { liked: r.liked ?? 0, comment_count: Number(r.comment_count) || 0, ...r },
+          ['created_at']
+        )
+      ),
+      practice_comments: practiceComments || [],
     });
   } catch (err) {
     console.error(err);
@@ -438,6 +551,9 @@ app.delete('/api/user/reset', authenticateToken, async (req, res) => {
     await client.query('DELETE FROM achievements WHERE user_id = $1', [userId]);
     await client.query('DELETE FROM diary_entries WHERE user_id = $1', [userId]);
     await client.query('DELETE FROM day_journals WHERE user_id = $1', [userId]);
+    await client.query('DELETE FROM practice_insights WHERE user_id = $1', [userId]).catch(() => {});
+    await client.query('DELETE FROM practice_comments WHERE user_id = $1', [userId]).catch(() => {});
+    await client.query('DELETE FROM user_practices WHERE user_id = $1', [userId]).catch(() => {});
     await client.query('COMMIT');
     res.json({ message: 'All user data cleared' });
   } catch (err) {
@@ -749,6 +865,437 @@ async function removeAchievementHandler(req, res) {
 
 app.delete('/api/achievements/:id', authenticateToken, removeAchievementHandler);
 app.post('/api/achievements/:id/delete', authenticateToken, removeAchievementHandler);
+
+function achievementSectionLabel(type) {
+  if (type === 'habit_archive') return 'Архив привычки';
+  if (type === 'habit_milestone') return 'Веха привычки';
+  return 'Достижение';
+}
+
+async function fetchPracticeInsights(userId) {
+  try {
+    const list = await pool.query(
+      `SELECT id, source_type, achievement_id, basic_id, practice_id, entry_date, journal_section,
+              journal_entry_id, title, body_text, section_label, created_at
+       FROM practice_insights WHERE user_id = $1 ORDER BY created_at DESC`,
+      [userId]
+    );
+    return list.rows.map((r) => serializeRowTimestamps(r, ['created_at']));
+  } catch {
+    const list = await pool.query(
+      `SELECT id, source_type, achievement_id, entry_date, journal_section, journal_entry_id,
+              title, body_text, section_label, created_at
+       FROM practice_insights WHERE user_id = $1 ORDER BY created_at DESC`,
+      [userId]
+    );
+    return list.rows.map((r) => serializeRowTimestamps(r, ['created_at']));
+  }
+}
+
+
+app.post('/api/achievements/:id/like', authenticateToken, async (req, res) => {
+  try {
+    const achievementId = Number(req.params.id);
+    const liked = Boolean(req.body.liked);
+    const userId = req.user.id;
+    const aRes = await pool.query(
+      `SELECT id, title, type FROM achievements WHERE id = $1 AND user_id = $2`,
+      [achievementId, userId]
+    );
+    if (aRes.rows.length === 0) {
+      return res.status(404).json({ message: 'Achievement not found' });
+    }
+    const row = aRes.rows[0];
+    await pool.query(`UPDATE achievements SET liked = $1 WHERE id = $2 AND user_id = $3`, [
+      liked ? 1 : 0,
+      achievementId,
+      userId,
+    ]);
+    if (liked) {
+      await pool.query(
+        `DELETE FROM practice_insights
+         WHERE user_id = $1 AND achievement_id = $2 AND source_type = 'achievement'`,
+        [userId, achievementId]
+      );
+      await pool.query(
+        `INSERT INTO practice_insights (
+           user_id, source_type, achievement_id, title, body_text, section_label
+         ) VALUES ($1, 'achievement', $2, $3, $3, $4)`,
+        [userId, achievementId, row.title, achievementSectionLabel(row.type)]
+      );
+    } else {
+      await pool.query(
+        `DELETE FROM practice_insights
+         WHERE user_id = $1 AND achievement_id = $2 AND source_type = 'achievement'`,
+        [userId, achievementId]
+      );
+    }
+    const list = await pool.query(
+      `SELECT id, source_type, achievement_id, entry_date, journal_section, journal_entry_id,
+              title, body_text, section_label, created_at
+       FROM practice_insights WHERE user_id = $1 ORDER BY created_at DESC`,
+      [userId]
+    );
+    res.json({
+      id: achievementId,
+      liked,
+      practice_insights: list.rows.map((r) => serializeRowTimestamps(r, ['created_at'])),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/day-journal/entry/like', authenticateToken, async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const liked = Boolean(req.body.liked);
+    const entryDate = parseEntryDate(req.body.entry_date);
+    const section = String(req.body.section || '');
+    const entryId = String(req.body.entry_id || '');
+    const title = String(req.body.title || '').trim();
+    const text = String(req.body.text || '').trim();
+    const sectionLabel = String(req.body.section_label || '').trim();
+    if (!entryDate || !DAY_JOURNAL_SECTIONS.has(section) || !entryId || !text) {
+      return res.status(400).json({ message: 'Invalid like payload' });
+    }
+    if (liked) {
+      await pool.query(
+        `DELETE FROM practice_insights
+         WHERE user_id = $1 AND source_type = 'day_journal'
+           AND entry_date = $2 AND journal_section = $3 AND journal_entry_id = $4`,
+        [userId, entryDate, section, entryId]
+      );
+      await pool.query(
+        `INSERT INTO practice_insights (
+           user_id, source_type, entry_date, journal_section, journal_entry_id,
+           title, body_text, section_label
+         ) VALUES ($1, 'day_journal', $2, $3, $4, $5, $6, $7)`,
+        [userId, entryDate, section, entryId, title || sectionLabel, text, sectionLabel || title]
+      );
+    } else {
+      await pool.query(
+        `DELETE FROM practice_insights
+         WHERE user_id = $1 AND source_type = 'day_journal'
+           AND entry_date = $2 AND journal_section = $3 AND journal_entry_id = $4`,
+        [userId, entryDate, section, entryId]
+      );
+    }
+    const list = await pool.query(
+      `SELECT id, source_type, achievement_id, entry_date, journal_section, journal_entry_id,
+              title, body_text, section_label, created_at
+       FROM practice_insights WHERE user_id = $1 ORDER BY created_at DESC`,
+      [userId]
+    );
+    res.json({
+      liked,
+      practice_insights: list.rows.map((r) => serializeRowTimestamps(r, ['created_at'])),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/practices', authenticateToken, async (req, res) => {
+  try {
+    const description = String(req.body.description ?? '').trim();
+    const subtitle = String(req.body.subtitle ?? '').trim();
+    if (!description) {
+      return res.status(400).json({ message: 'description is required' });
+    }
+    const result = await pool.query(
+      `INSERT INTO user_practices (user_id, subtitle, description)
+       VALUES ($1, $2, $3)
+       RETURNING id, subtitle, description, created_at, COALESCE(liked, 0) AS liked`,
+      [req.user.id, subtitle, description]
+    );
+    res.status(201).json(
+      serializeRowTimestamps(
+        { liked: 0, comment_count: 0, ...result.rows[0] },
+        ['created_at']
+      )
+    );
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/practices/:id/delete', authenticateToken, async (req, res) => {
+  try {
+    const practiceId = Number(req.params.id);
+    const result = await pool.query(
+      `DELETE FROM user_practices WHERE id = $1 AND user_id = $2 RETURNING id`,
+      [practiceId, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Practice not found' });
+    }
+    await pool.query(
+      `DELETE FROM practice_insights WHERE user_id = $1 AND practice_id = $2`,
+      [req.user.id, practiceId]
+    ).catch(() => {});
+    await pool.query(
+      `DELETE FROM practice_comments WHERE user_id = $1 AND practice_id = $2`,
+      [req.user.id, practiceId]
+    ).catch(() => {});
+    res.json({ deleted: true, id: practiceId });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.put('/api/practices/:id', authenticateToken, async (req, res) => {
+  try {
+    const practiceId = Number(req.params.id);
+    const description = String(req.body.description ?? '').trim();
+    const subtitle = String(req.body.subtitle ?? '').trim();
+    if (!description) {
+      return res.status(400).json({ message: 'description is required' });
+    }
+    const result = await pool.query(
+      `UPDATE user_practices
+       SET subtitle = $1, description = $2
+       WHERE id = $3 AND user_id = $4
+       RETURNING id, subtitle, description, created_at, COALESCE(liked, 0) AS liked`,
+      [subtitle, description, practiceId, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Practice not found' });
+    }
+    res.json(serializeRowTimestamps({ comment_count: result.rows[0].comment_count, ...result.rows[0] }, ['created_at']));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.get('/api/practices/:id/comments', authenticateToken, async (req, res) => {
+  try {
+    const practiceId = Number(req.params.id);
+    const found = await pool.query(
+      `SELECT id FROM user_practices WHERE id = $1 AND user_id = $2`,
+      [practiceId, req.user.id]
+    );
+    if (found.rows.length === 0) {
+      return res.status(404).json({ message: 'Practice not found' });
+    }
+    const comments = await fetchPracticeComments(req.user.id, practiceId);
+    res.json({ comments });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/practices/:id/comments', authenticateToken, async (req, res) => {
+  try {
+    const practiceId = Number(req.params.id);
+    const bodyText = String(req.body.text ?? req.body.body_text ?? '').trim();
+    if (!bodyText) {
+      return res.status(400).json({ message: 'text is required' });
+    }
+    if (bodyText.length > 4000) {
+      return res.status(400).json({ message: 'Комментарий слишком длинный' });
+    }
+    const found = await pool.query(
+      `SELECT id FROM user_practices WHERE id = $1 AND user_id = $2`,
+      [practiceId, req.user.id]
+    );
+    if (found.rows.length === 0) {
+      return res.status(404).json({ message: 'Practice not found' });
+    }
+    await ensurePracticeCommentsTable();
+    const result = await pool.query(
+      `INSERT INTO practice_comments (user_id, practice_id, body_text)
+       VALUES ($1, $2, $3)
+       RETURNING id, practice_id, body_text, created_at`,
+      [req.user.id, practiceId, bodyText]
+    );
+    res.status(201).json(serializeRowTimestamps(result.rows[0], ['created_at']));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/practices/comments/:id/delete', authenticateToken, async (req, res) => {
+  try {
+    const commentId = Number(req.params.id);
+    const result = await pool.query(
+      `DELETE FROM practice_comments WHERE id = $1 AND user_id = $2 RETURNING id, practice_id`,
+      [commentId, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Comment not found' });
+    }
+    res.json({ deleted: true, id: commentId, practice_id: result.rows[0].practice_id });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/practices/:id/like', authenticateToken, async (req, res) => {
+  try {
+    const practiceId = Number(req.params.id);
+    const liked = Boolean(req.body.liked);
+    const userId = req.user.id;
+    const found = await pool.query(
+      `SELECT id, subtitle, description FROM user_practices WHERE id = $1 AND user_id = $2`,
+      [practiceId, userId]
+    );
+    if (found.rows.length === 0) {
+      return res.status(404).json({ message: 'Practice not found' });
+    }
+    const row = found.rows[0];
+    await pool.query(`UPDATE user_practices SET liked = $1 WHERE id = $2 AND user_id = $3`, [
+      liked ? 1 : 0,
+      practiceId,
+      userId,
+    ]);
+    await pool.query(
+      `DELETE FROM practice_insights WHERE user_id = $1 AND practice_id = $2 AND source_type = 'practice'`,
+      [userId, practiceId]
+    );
+    if (liked) {
+      const title = row.subtitle || 'Моя практика';
+      await pool.query(
+        `INSERT INTO practice_insights (
+           user_id, source_type, practice_id, title, body_text, section_label
+         ) VALUES ($1, 'practice', $2, $3, $4, $5)`,
+        [userId, practiceId, title, row.description, 'Практика']
+      );
+    }
+    res.json({
+      id: practiceId,
+      liked,
+      practice_insights: await fetchPracticeInsights(userId),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/basics/:id/like', authenticateToken, async (req, res) => {
+  try {
+    const basicId = Number(req.params.id);
+    const liked = Boolean(req.body.liked);
+    const userId = req.user.id;
+    const found = await pool.query(
+      `SELECT id, title, type FROM basics WHERE id = $1 AND user_id = $2`,
+      [basicId, userId]
+    );
+    if (found.rows.length === 0) {
+      return res.status(404).json({ message: 'Basic not found' });
+    }
+    const row = found.rows[0];
+    await pool.query(`UPDATE basics SET liked = $1 WHERE id = $2 AND user_id = $3`, [
+      liked ? 1 : 0,
+      basicId,
+      userId,
+    ]);
+    await pool.query(
+      `DELETE FROM practice_insights WHERE user_id = $1 AND basic_id = $2 AND source_type = 'basic'`,
+      [userId, basicId]
+    );
+    if (liked) {
+      const sectionLabel = row.type === 'can' ? 'Могу' : 'Хочу';
+      await pool.query(
+        `INSERT INTO practice_insights (
+           user_id, source_type, basic_id, title, body_text, section_label
+         ) VALUES ($1, 'basic', $2, $3, $3, $4)`,
+        [userId, basicId, row.title, sectionLabel]
+      );
+    }
+    res.json({
+      id: basicId,
+      liked,
+      practice_insights: await fetchPracticeInsights(userId),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/habits/:id/to-basic', authenticateToken, async (req, res) => {
+  try {
+    const habitId = Number(req.params.id);
+    const basicType = String(req.body.type || '');
+    if (!['want', 'can'].includes(basicType)) {
+      return res.status(400).json({ message: 'type must be want or can' });
+    }
+    const hRes = await pool.query(
+      `SELECT id, title FROM habits WHERE id = $1 AND user_id = $2`,
+      [habitId, req.user.id]
+    );
+    if (hRes.rows.length === 0) {
+      return res.status(404).json({ message: 'Habit not found' });
+    }
+    const title = String(req.body.title || hRes.rows[0].title).trim() || hRes.rows[0].title;
+    const basic = await pool.query(
+      `INSERT INTO basics (user_id, title, type)
+       VALUES ($1, $2, $3)
+       RETURNING id, type, title, created_at, COALESCE(liked, 0) AS liked`,
+      [req.user.id, title, basicType]
+    );
+    await pool.query(`DELETE FROM habits WHERE id = $1 AND user_id = $2`, [
+      habitId,
+      req.user.id,
+    ]);
+    res.json({
+      basic: serializeRowTimestamps(basic.rows[0], ['created_at']),
+      deletedHabitId: habitId,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/basics/:id/to-habit', authenticateToken, async (req, res) => {
+  try {
+    const basicId = Number(req.params.id);
+    const habitType = String(req.body.type || 'will_do');
+    if (!['will_do', 'wont_do'].includes(habitType)) {
+      return res.status(400).json({ message: 'type must be will_do or wont_do' });
+    }
+    const bRes = await pool.query(
+      `SELECT id, title FROM basics WHERE id = $1 AND user_id = $2`,
+      [basicId, req.user.id]
+    );
+    if (bRes.rows.length === 0) {
+      return res.status(404).json({ message: 'Basic not found' });
+    }
+    const title = String(req.body.title || bRes.rows[0].title).trim() || bRes.rows[0].title;
+    const habit = await pool.query(
+      `INSERT INTO habits (user_id, title, type)
+       VALUES ($1, $2, $3)
+       RETURNING id, title, type, logs, thoughts_milestones, created_at`,
+      [req.user.id, title, habitType]
+    );
+    await pool.query(
+      `DELETE FROM practice_insights WHERE user_id = $1 AND basic_id = $2`,
+      [req.user.id, basicId]
+    ).catch(() => {});
+    await pool.query(`DELETE FROM basics WHERE id = $1 AND user_id = $2`, [
+      basicId,
+      req.user.id,
+    ]);
+    res.json({
+      habit: serializeHabitRow(habit.rows[0]),
+      deletedBasicId: basicId,
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
 
 app.post('/api/day-journal/entry', authenticateToken, async (req, res) => {
   try {

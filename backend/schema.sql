@@ -78,3 +78,14 @@ CREATE TABLE IF NOT EXISTS day_journals (
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     UNIQUE (user_id, entry_date)
 );
+
+CREATE TABLE IF NOT EXISTS practice_comments (
+    id SERIAL PRIMARY KEY,
+    user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    practice_id INT NOT NULL,
+    body_text TEXT NOT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS practice_comments_practice_idx
+  ON practice_comments (user_id, practice_id);

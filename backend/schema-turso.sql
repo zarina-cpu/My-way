@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS basics (
     user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
     type TEXT NOT NULL CHECK (type IN ('want', 'can')),
     title TEXT NOT NULL,
+    liked INTEGER NOT NULL DEFAULT 0,
     created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -55,8 +56,53 @@ CREATE TABLE IF NOT EXISTS achievements (
     milestone_day INTEGER,
     habit_snapshot TEXT,
     hidden_from_hall INTEGER NOT NULL DEFAULT 0,
+    liked INTEGER NOT NULL DEFAULT 0,
     completed_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS practice_insights (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    source_type TEXT NOT NULL,
+    achievement_id INTEGER REFERENCES achievements(id) ON DELETE CASCADE,
+    basic_id INTEGER,
+    practice_id INTEGER,
+    entry_date TEXT,
+    journal_section TEXT,
+    journal_entry_id TEXT,
+    title TEXT NOT NULL,
+    body_text TEXT NOT NULL DEFAULT '',
+    section_label TEXT NOT NULL DEFAULT '',
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS practice_insights_achievement_uidx
+  ON practice_insights (user_id, achievement_id)
+  WHERE achievement_id IS NOT NULL;
+
+CREATE UNIQUE INDEX IF NOT EXISTS practice_insights_journal_uidx
+  ON practice_insights (user_id, entry_date, journal_section, journal_entry_id)
+  WHERE source_type = 'day_journal';
+
+CREATE TABLE IF NOT EXISTS user_practices (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    subtitle TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL,
+    liked INTEGER NOT NULL DEFAULT 0,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS practice_comments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    practice_id INTEGER NOT NULL REFERENCES user_practices(id) ON DELETE CASCADE,
+    body_text TEXT NOT NULL,
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS practice_comments_practice_idx
+  ON practice_comments (user_id, practice_id);
 
 CREATE UNIQUE INDEX IF NOT EXISTS achievements_habit_milestone_uidx
   ON achievements (user_id, habit_id, milestone_day)

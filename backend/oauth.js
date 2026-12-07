@@ -72,14 +72,89 @@ async function findOrCreateOAuthUser(pool, provider, providerId, email, avatarUr
   return inserted.rows[0];
 }
 
-function redirectWithToken(res, signToken, user) {
+const MOBILE_OAUTH_SCHEME = process.env.MOBILE_OAUTH_REDIRECT || 'myway://oauth';
+const OAUTH_RETURN_COOKIE = 'myway_oauth_rt';
+
+function parseCookies(header) {
+  const out = {};
+  if (!header) return out;
+  String(header)
+    .split(';')
+    .forEach((part) => {
+      const idx = part.indexOf('=');
+      if (idx < 0) return;
+      const key = part.slice(0, idx).trim();
+      const val = part.slice(idx + 1).trim();
+      out[key] = decodeURIComponent(val);
+    });
+  return out;
+}
+
+function oauthReturnTarget(req) {
+  const cookies = parseCookies(req?.headers?.cookie);
+  if (cookies[OAUTH_RETURN_COOKIE] === 'app') return 'app';
+  return 'web';
+}
+
+function setOAuthReturnCookie(res, returnTo) {
+  const secure = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+  const bits = [
+    `${OAUTH_RETURN_COOKIE}=${returnTo}`,
+    'Path=/',
+    'Max-Age=600',
+    'HttpOnly',
+    'SameSite=Lax',
+  ];
+  if (secure) bits.push('Secure');
+  res.append('Set-Cookie', bits.join('; '));
+}
+
+function clearOAuthReturnCookie(res) {
+  const secure = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
+  const bits = [`${OAUTH_RETURN_COOKIE}=`, 'Path=/', 'Max-Age=0', 'HttpOnly', 'SameSite=Lax'];
+  if (secure) bits.push('Secure');
+  res.append('Set-Cookie', bits.join('; '));
+}
+
+function redirectWithToken(res, signToken, user, req) {
   const token = signToken(user.id);
-  const frontend = getFrontendUrl();
   const params = new URLSearchParams({
     oauth_token: token,
-    email: user.email,
+    email: user.email || '',
   });
+  clearOAuthReturnCookie(res);
+  if (oauthReturnTarget(req) === 'app') {
+    return res.redirect(`${MOBILE_OAUTH_SCHEME}?${params.toString()}`);
+  }
+  const frontend = getFrontendUrl();
   res.redirect(`${frontend}/?${params.toString()}`);
+}
+
+function startOAuthRoute(provider) {
+  return (req, res, next) => {
+    const returnTo = req.query.return_to === 'app' ? 'app' : 'web';
+    setOAuthReturnCookie(res, returnTo);
+    const options = { session: false };
+    if (provider === 'google') {
+      options.scope = ['profile', 'email'];
+      options.authorizationParams = { prompt: 'select_account' };
+    }
+    if (provider === 'github') {
+      options.scope = ['user:email'];
+    }
+    if (provider === 'vkontakte') {
+      options.scope = ['email'];
+    }
+    passport.authenticate(provider, options)(req, res, next);
+  };
+}
+
+function oauthCallbackHandlers(provider, signToken) {
+  const failureRedirect = `${getFrontendUrl()}/?oauth_error=social_login_failed`;
+  return [
+    passport.authenticate(provider, { session: false, failureRedirect }),
+    (req, res) => redirectWithToken(res, signToken, req.user, req),
+  ];
 }
 
 function fetchYandexProfile(accessToken) {
@@ -157,7 +232,6 @@ function getEnabledProviders() {
 
 function setupOAuth(app, { pool, signToken }) {
   const backendUrl = getBackendUrl();
-  const failureRedirect = `${getFrontendUrl()}/?oauth_error=social_login_failed`;
 
   app.get('/api/auth/providers', (_req, res) => {
     res.json({ providers: getEnabledProviders() });
@@ -190,20 +264,8 @@ function setupOAuth(app, { pool, signToken }) {
       )
     );
 
-    app.get(
-      '/api/auth/google',
-      passport.authenticate('google', {
-        scope: ['profile', 'email'],
-        session: false,
-        prompt: 'select_account',
-      })
-    );
-
-    app.get(
-      '/api/auth/google/callback',
-      passport.authenticate('google', { session: false, failureRedirect }),
-      (req, res) => redirectWithToken(res, signToken, req.user)
-    );
+    app.get('/api/auth/google', startOAuthRoute('google'));
+    app.get('/api/auth/google/callback', ...oauthCallbackHandlers('google', signToken));
   }
 
   if (process.env.YANDEX_CLIENT_ID && process.env.YANDEX_CLIENT_SECRET) {
@@ -231,15 +293,8 @@ function setupOAuth(app, { pool, signToken }) {
       )
     );
 
-    app.get(
-      '/api/auth/yandex',
-      passport.authenticate('yandex', { session: false })
-    );
-    app.get(
-      '/api/auth/yandex/callback',
-      passport.authenticate('yandex', { session: false, failureRedirect }),
-      (req, res) => redirectWithToken(res, signToken, req.user)
-    );
+    app.get('/api/auth/yandex', startOAuthRoute('yandex'));
+    app.get('/api/auth/yandex/callback', ...oauthCallbackHandlers('yandex', signToken));
   }
 
   const applePrivateKey = process.env.APPLE_PRIVATE_KEY
@@ -280,15 +335,8 @@ function setupOAuth(app, { pool, signToken }) {
       )
     );
 
-    app.get(
-      '/api/auth/apple',
-      passport.authenticate('apple', { session: false })
-    );
-    app.post(
-      '/api/auth/apple/callback',
-      passport.authenticate('apple', { session: false, failureRedirect }),
-      (req, res) => redirectWithToken(res, signToken, req.user)
-    );
+    app.get('/api/auth/apple', startOAuthRoute('apple'));
+    app.post('/api/auth/apple/callback', ...oauthCallbackHandlers('apple', signToken));
   }
 
   if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET) {
@@ -317,15 +365,8 @@ function setupOAuth(app, { pool, signToken }) {
       )
     );
 
-    app.get(
-      '/api/auth/github',
-      passport.authenticate('github', { session: false })
-    );
-    app.get(
-      '/api/auth/github/callback',
-      passport.authenticate('github', { session: false, failureRedirect }),
-      (req, res) => redirectWithToken(res, signToken, req.user)
-    );
+    app.get('/api/auth/github', startOAuthRoute('github'));
+    app.get('/api/auth/github/callback', ...oauthCallbackHandlers('github', signToken));
   }
 
   if (process.env.VK_CLIENT_ID && process.env.VK_CLIENT_SECRET) {
@@ -356,12 +397,8 @@ function setupOAuth(app, { pool, signToken }) {
       )
     );
 
-    app.get('/api/auth/vk', passport.authenticate('vkontakte', { session: false }));
-    app.get(
-      '/api/auth/vk/callback',
-      passport.authenticate('vkontakte', { session: false, failureRedirect }),
-      (req, res) => redirectWithToken(res, signToken, req.user)
-    );
+    app.get('/api/auth/vk', startOAuthRoute('vkontakte'));
+    app.get('/api/auth/vk/callback', ...oauthCallbackHandlers('vkontakte', signToken));
   }
 }
 

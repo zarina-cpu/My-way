@@ -1,0 +1,4 @@
+ALTER TABLE basics ADD COLUMN liked INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE user_practices ADD COLUMN liked INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE practice_insights ADD COLUMN basic_id INTEGER;
+ALTER TABLE practice_insights ADD COLUMN practice_id INTEGER;

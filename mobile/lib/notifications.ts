@@ -1,6 +1,16 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+
+import { AndroidImportance } from 'expo-notifications/build/NotificationChannelManager.types';
+import {
+  getPermissionsAsync,
+  requestPermissionsAsync,
+} from 'expo-notifications/build/NotificationPermissions';
+import { setNotificationHandler } from 'expo-notifications/build/NotificationsHandler';
+import { SchedulableTriggerInputTypes } from 'expo-notifications/build/Notifications.types';
+import { cancelAllScheduledNotificationsAsync } from 'expo-notifications/build/cancelAllScheduledNotificationsAsync';
+import { scheduleNotificationAsync } from 'expo-notifications/build/scheduleNotificationAsync';
+import { setNotificationChannelAsync } from 'expo-notifications/build/setNotificationChannelAsync';
 
 const ENABLED_KEY = 'habit_reminder_enabled';
 const HOUR_KEY = 'habit_reminder_hour';
@@ -9,6 +19,23 @@ const ANDROID_CHANNEL = 'daily-reminder';
 
 export const DEFAULT_REMINDER_HOUR = 20;
 export const DEFAULT_REMINDER_MINUTE = 0;
+
+let handlerInitialized = false;
+
+/** Avoid importing expo-notifications main entry (breaks Expo Go: TopicSubscription native module). */
+export function initNotificationHandler() {
+  if (handlerInitialized || Platform.OS === 'web') return;
+  handlerInitialized = true;
+  setNotificationHandler({
+    handleNotification: async () => ({
+      shouldShowAlert: true,
+      shouldPlaySound: true,
+      shouldSetBadge: false,
+      shouldShowBanner: true,
+      shouldShowList: true,
+    }),
+  });
+}
 
 export async function getReminderSettings(): Promise<{
   enabled: boolean;
@@ -33,7 +60,7 @@ export async function setReminderEnabled(enabled: boolean) {
   if (enabled) {
     await scheduleDailyReminder(settings.hour, settings.minute);
   } else {
-    await Notifications.cancelAllScheduledNotificationsAsync();
+    await cancelAllScheduledNotificationsAsync();
   }
 }
 
@@ -48,18 +75,19 @@ export async function setReminderTime(hour: number, minute: number) {
 
 async function ensureAndroidChannel() {
   if (Platform.OS === 'android') {
-    await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL, {
+    await setNotificationChannelAsync(ANDROID_CHANNEL, {
       name: 'Напоминания',
-      importance: Notifications.AndroidImportance.DEFAULT,
+      importance: AndroidImportance.DEFAULT,
     });
   }
 }
 
 export async function requestNotificationPermissions(): Promise<boolean> {
+  initNotificationHandler();
   await ensureAndroidChannel();
-  const { status: existing } = await Notifications.getPermissionsAsync();
+  const { status: existing } = await getPermissionsAsync();
   if (existing === 'granted') return true;
-  const { status } = await Notifications.requestPermissionsAsync();
+  const { status } = await requestPermissionsAsync();
   return status === 'granted';
 }
 
@@ -67,16 +95,16 @@ export async function scheduleDailyReminder(hour: number, minute: number) {
   const granted = await requestNotificationPermissions();
   if (!granted) return false;
 
-  await Notifications.cancelAllScheduledNotificationsAsync();
+  await cancelAllScheduledNotificationsAsync();
 
-  await Notifications.scheduleNotificationAsync({
+  await scheduleNotificationAsync({
     content: {
       title: 'Мой Путь',
       body: 'Отметьте привычки и запишите «Твой день»',
       ...(Platform.OS === 'android' ? { channelId: ANDROID_CHANNEL } : {}),
     },
     trigger: {
-      type: Notifications.SchedulableTriggerInputTypes.DAILY,
+      type: SchedulableTriggerInputTypes.DAILY,
       hour,
       minute,
     },
@@ -85,6 +113,7 @@ export async function scheduleDailyReminder(hour: number, minute: number) {
 }
 
 export async function syncReminderFromStorage() {
+  initNotificationHandler();
   const settings = await getReminderSettings();
   if (settings.enabled) {
     await scheduleDailyReminder(settings.hour, settings.minute);

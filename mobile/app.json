@@ -7,7 +7,15 @@
     "icon": "./assets/images/icon.png",
     "scheme": "myway",
     "extra": {
-      "apiUrl": "https://my-way-tracker.vercel.app"
+      "apiUrl": "https://my-way-tracker.vercel.app",
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "134d0ddc-b791-4890-ba42-bcaef405a8fd"
+      }
     },
     "userInterfaceStyle": "automatic",
     "ios": {
@@ -17,6 +25,19 @@
     "android": {
       "package": "com.myway.tracker",
       "versionCode": 1,
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": false,
+          "data": [
+            {
+              "scheme": "myway",
+              "host": "oauth"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ],
       "adaptiveIcon": {
         "backgroundColor": "#fff0eb",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -51,6 +72,7 @@
     ],
     "experiments": {
       "typedRoutes": true
-    }
+    },
+    "owner": "zarin4ik"
   }
 }

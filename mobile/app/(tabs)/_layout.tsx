@@ -50,6 +50,26 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
+        name="insights"
+        options={{
+          title: 'Мысли',
+          headerShown: false,
+          tabBarIcon: ({ color }) => (
+            <SymbolView name={{ ios: 'heart.fill', android: 'favorite', web: 'favorite' }} tintColor={color} size={24} />
+          ),
+        }}
+      />
+      <Tabs.Screen
+        name="practice"
+        options={{
+          title: 'Практика',
+          headerShown: false,
+          tabBarIcon: ({ color }) => (
+            <SymbolView name={{ ios: 'leaf.fill', android: 'spa', web: 'spa' }} tintColor={color} size={24} />
+          ),
+        }}
+      />
+      <Tabs.Screen
         name="analytics"
         options={{
           title: 'Аналитика',
