@@ -66,11 +66,6 @@ function setupQuestions(app, { pool }) {
     }
   }
 
-  async function deleteOldQuestions(userId) {
-    await pool.query('DELETE FROM question_comments WHERE user_id = $1', [userId]).catch(() => {});
-    await pool.query('DELETE FROM user_questions WHERE user_id = $1', [userId]).catch(() => {});
-  }
-
   app.post('/api/questions', authenticateToken, async (req, res) => {
     try {
       const text = String(req.body?.text ?? '').trim();
@@ -85,7 +80,7 @@ function setupQuestions(app, { pool }) {
     }
   });
 
-  return { moveOldQuestions, deleteOldQuestions };
+  return { moveOldQuestions };
 }
 
 module.exports = { setupQuestions };

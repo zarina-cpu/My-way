@@ -20,6 +20,7 @@ const {
 } = require('./avatar');
 const { localDateKey, toIsoUtc, nowIsoUtc } = require('./datetime');
 const { setupQuestions } = require('./questions');
+const { setupBackups } = require('./backups');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -339,7 +340,17 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 setupOAuth(app, { pool, signToken });
-const { moveOldQuestions, deleteOldQuestions } = setupQuestions(app, { pool });
+const { moveOldQuestions } = setupQuestions(app, { pool });
+const { purgeExpiredBackups } = setupBackups(app, {
+  pool,
+  // Всё, что должно попасть в копию, сначала приводится к актуальным таблицам.
+  async prepare(userId) {
+    await ensurePracticeCommentsTable();
+    await ensureInsightExtras();
+    await ensureAffirmations();
+    await moveOldQuestions(userId);
+  },
+});
 
 // --- User data ---
 
@@ -516,6 +527,9 @@ app.get('/api/user/data', authenticateToken, async (req, res) => {
     await moveOldQuestions(userId).catch((err) => {
       console.error('Questions move skipped:', err.message);
     });
+    await purgeExpiredBackups().catch((err) => {
+      console.error('Backup purge skipped:', err.message);
+    });
     const profileResult = await pool.query(
       'SELECT email, phone, avatar_url, avatar_source, oauth_provider FROM users WHERE id = $1',
       [userId]
@@ -682,35 +696,6 @@ app.delete('/api/user/avatar', authenticateToken, async (req, res) => {
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Server error' });
-  }
-});
-
-app.delete('/api/user/reset', authenticateToken, async (req, res) => {
-  const client = await pool.connect();
-  try {
-    const userId = req.user.id;
-    await client.query('BEGIN');
-    await client.query('DELETE FROM mood_logs WHERE user_id = $1', [userId]);
-    await client.query('DELETE FROM habits WHERE user_id = $1', [userId]);
-    await client.query('DELETE FROM basics WHERE user_id = $1', [userId]);
-    await client.query('DELETE FROM achievements WHERE user_id = $1', [userId]);
-    await client.query('DELETE FROM diary_entries WHERE user_id = $1', [userId]);
-    await client.query('DELETE FROM day_journals WHERE user_id = $1', [userId]);
-    await client.query('DELETE FROM insight_comments WHERE user_id = $1', [userId]).catch(() => {});
-    await client.query('DELETE FROM practice_insights WHERE user_id = $1', [userId]).catch(() => {});
-    await client.query('DELETE FROM practice_comments WHERE user_id = $1', [userId]).catch(() => {});
-    await client.query('DELETE FROM user_practices WHERE user_id = $1', [userId]).catch(() => {});
-    await client.query('DELETE FROM affirmation_comments WHERE user_id = $1', [userId]).catch(() => {});
-    await client.query('DELETE FROM user_affirmations WHERE user_id = $1', [userId]).catch(() => {});
-    await client.query('COMMIT');
-    await deleteOldQuestions(userId);
-    res.json({ message: 'All user data cleared' });
-  } catch (err) {
-    await client.query('ROLLBACK');
-    console.error(err);
-    res.status(500).json({ message: 'Server error' });
-  } finally {
-    client.release();
   }
 });
 

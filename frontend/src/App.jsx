@@ -20,6 +20,7 @@ import {
   todayDateKey,
 } from './datetime.js';
 import QuestionsBlock from './QuestionsBlock.jsx';
+import DataReset from './DataReset.jsx';
 
 const MOOD_EMOJIS = ['😊', '😌', '😐', '😔', '😢', '😤', '🤔', '😠', '🥳', '😴', '😰', '🥰'];
 
@@ -799,7 +800,7 @@ export default function App() {
     setLoading(false);
   }, []);
 
-  const loadUserData = useCallback(async () => {
+  const loadUserData = useCallback(async ({ stay = false } = {}) => {
     try {
       const { data } = await axios.get('/api/user/data');
       if (data.user) {
@@ -821,7 +822,7 @@ export default function App() {
       const journals = data.day_journals || [];
       setDayJournals(journals);
       dayJournalsRef.current = journals;
-      setCurrentScreen('main');
+      if (!stay) setCurrentScreen('main');
     } catch (err) {
       const status = err.response?.status;
       if (status === 401 || status === 403) {
@@ -1585,21 +1586,9 @@ export default function App() {
     });
   };
 
-  const resetAllData = async () => {
-    if (!window.confirm('Удалить все данные? Учётная запись останется.')) return;
-    await axios.delete('/api/user/reset');
-    setMoods([]);
-    setHabits([]);
-    setBasics([]);
-    setAchievements([]);
-    setDiary([]);
-    setDayJournals([]);
-    setPracticeInsights([]);
-    setInsightComments([]);
-    setUserPractices([]);
-    setPracticeComments([]);
-    setUserAffirmations([]);
-    setAffirmationComments([]);
+  // После стирания или восстановления: перечитать всё, оставшись в настройках.
+  const reloadAfterReset = async () => {
+    await loadUserData({ stay: true });
     setOpenPracticeId(null);
     setOpenAffirmationId(null);
     clearDayJournalForm();
@@ -4587,13 +4576,17 @@ export default function App() {
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={resetAllData}
-              className={`w-full mb-3 ${btnPrimary}`}
-            >
-              Стереть все данные
-            </button>
+            <DataReset
+              onChanged={reloadAfterReset}
+              errorText={saveErrorFromAxios}
+              ui={{
+                inputClass,
+                btnPrimary,
+                actionBtn: habitActionBtn,
+                borderFrame,
+                DeleteConfirm,
+              }}
+            />
             <button
               type="button"
               onClick={handleLogout}
@@ -4606,7 +4599,7 @@ export default function App() {
       </main>
 
       <nav
-        className={`md:hidden fixed bottom-0 left-0 right-0 bg-ivory/90 dark:bg-cocoa-950/96 backdrop-blur-md border-t ${borderFrame} z-20 px-2 py-2 space-y-1`}
+        className={`md:hidden fixed bottom-0 left-0 right-0 bg-ivory/90 dark:bg-cocoa-950/95 backdrop-blur-md border-t ${borderFrame} z-20 px-2 py-2 space-y-1`}
       >
         <div className="grid grid-cols-4 gap-1">
           {navItems.slice(0, 4).map((item) => (
