@@ -1,181 +1,91 @@
 const { toIsoUtc } = require('./datetime');
 const { authenticateToken } = require('./middleware');
 
-const COLUMNS = 'id, body_text, liked, created_at';
-const COMMENT_COLUMNS = 'id, question_id, body_text, created_at';
+// Вопросы для размышления хранятся в «Мыслях и идеях» (practice_insights).
+const LABEL = 'Вопрос для размышления';
 const MAX_LENGTH = 4000;
 
-function serialize(row) {
-  return { ...row, created_at: toIsoUtc(row.created_at) };
-}
-
 function setupQuestions(app, { pool }) {
-  let ensured = false;
-
-  async function ensureTables() {
-    if (ensured) return;
-    const id = pool.isTurso ? 'INTEGER PRIMARY KEY AUTOINCREMENT' : 'SERIAL PRIMARY KEY';
-    const createdAt = pool.isTurso
-      ? 'DATETIME DEFAULT CURRENT_TIMESTAMP'
-      : 'TIMESTAMP WITH TIME ZONE DEFAULT NOW()';
-    await pool.query(
-      `CREATE TABLE IF NOT EXISTS user_questions (
-         id ${id},
-         user_id INTEGER NOT NULL,
-         body_text TEXT NOT NULL,
-         liked INTEGER NOT NULL DEFAULT 0,
-         created_at ${createdAt}
-       )`
+  async function insertThought(db, userId, text, liked = 0, createdAt = null) {
+    const columns = 'user_id, source_type, title, body_text, section_label, liked';
+    const args = [userId, LABEL, text, LABEL, liked];
+    if (createdAt) args.push(createdAt);
+    const result = await db.query(
+      `INSERT INTO practice_insights (${columns}${createdAt ? ', created_at' : ''})
+       VALUES ($1, 'question', $2, $3, $4, $5${createdAt ? ', $6' : ''})
+       RETURNING id, source_type, title, body_text, section_label, liked, created_at`,
+      args
     );
-    await pool.query(
-      `CREATE TABLE IF NOT EXISTS question_comments (
-         id ${id},
-         user_id INTEGER NOT NULL,
-         question_id INTEGER NOT NULL,
-         body_text TEXT NOT NULL,
-         created_at ${createdAt}
-       )`
-    );
-    ensured = true;
+    return result.rows[0];
   }
 
-  async function fetchQuestions(userId) {
-    await ensureTables();
-    const [questions, comments] = await Promise.all([
-      pool.query(
-        `SELECT ${COLUMNS} FROM user_questions WHERE user_id = $1 ORDER BY created_at DESC, id DESC`,
-        [userId]
-      ),
-      pool.query(
-        `SELECT ${COMMENT_COLUMNS} FROM question_comments WHERE user_id = $1 ORDER BY created_at ASC, id ASC`,
-        [userId]
-      ),
-    ]);
-    return {
-      user_questions: questions.rows.map(serialize),
-      question_comments: comments.rows.map(serialize),
-    };
-  }
+  // Переносит вопросы из прежней отдельной таблицы вместе с комментариями.
+  // Всё в одной транзакции: при ошибке старые записи остаются на месте.
+  async function moveOldQuestions(userId) {
+    const old = await pool
+      .query('SELECT id FROM user_questions WHERE user_id = $1 ORDER BY id', [userId])
+      .catch(() => ({ rows: [] })); // таблицы нет — переносить нечего
+    if (!old.rows.length) return;
 
-  async function deleteAllQuestions(userId) {
-    await ensureTables();
-    await pool.query('DELETE FROM question_comments WHERE user_id = $1', [userId]);
-    await pool.query('DELETE FROM user_questions WHERE user_id = $1', [userId]);
-  }
-
-  // Общая обёртка: авторизация, создание таблиц, проверка текста и ошибки.
-  function route(method, path, handler, { needsText = false } = {}) {
-    app[method](path, authenticateToken, async (req, res) => {
-      try {
-        const text = String(req.body?.text ?? '').trim();
-        if (needsText && (!text || text.length > MAX_LENGTH)) {
-          return res.status(400).json({
-            message: text ? 'Текст слишком длинный' : 'text is required',
-          });
-        }
-        await ensureTables();
-        await handler(req, res, { userId: req.user.id, id: Number(req.params.id), text });
-      } catch (err) {
-        console.error(err);
-        res.status(500).json({ message: 'Server error' });
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      for (const { id } of old.rows) {
+        // Удаление первым: параллельный запрос не перенесёт тот же вопрос дважды.
+        const taken = await client.query(
+          `DELETE FROM user_questions WHERE id = $1 AND user_id = $2
+           RETURNING body_text, liked, created_at`,
+          [id, userId]
+        );
+        if (!taken.rows.length) continue;
+        const question = taken.rows[0];
+        const thought = await insertThought(
+          client,
+          userId,
+          question.body_text,
+          question.liked,
+          question.created_at
+        );
+        await client.query(
+          `INSERT INTO insight_comments (user_id, insight_id, body_text, created_at)
+           SELECT user_id, $1, body_text, created_at FROM question_comments
+           WHERE question_id = $2 AND user_id = $3`,
+          [thought.id, id, userId]
+        );
+        await client.query('DELETE FROM question_comments WHERE question_id = $1 AND user_id = $2', [
+          id,
+          userId,
+        ]);
       }
-    });
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => {});
+      throw err;
+    } finally {
+      client.release();
+    }
   }
 
-  const notFound = (res) => res.status(404).json({ message: 'Not found' });
-  const sendRow = (res, result, status = 200) =>
-    result.rows.length ? res.status(status).json(serialize(result.rows[0])) : notFound(res);
+  async function deleteOldQuestions(userId) {
+    await pool.query('DELETE FROM question_comments WHERE user_id = $1', [userId]).catch(() => {});
+    await pool.query('DELETE FROM user_questions WHERE user_id = $1', [userId]).catch(() => {});
+  }
 
-  route(
-    'post',
-    '/api/questions',
-    async (_req, res, { userId, text }) => {
-      const result = await pool.query(
-        `INSERT INTO user_questions (user_id, body_text) VALUES ($1, $2) RETURNING ${COLUMNS}`,
-        [userId, text]
-      );
-      sendRow(res, result, 201);
-    },
-    { needsText: true }
-  );
-
-  route(
-    'put',
-    '/api/questions/:id',
-    async (_req, res, { userId, id, text }) => {
-      const result = await pool.query(
-        `UPDATE user_questions SET body_text = $1 WHERE id = $2 AND user_id = $3 RETURNING ${COLUMNS}`,
-        [text, id, userId]
-      );
-      sendRow(res, result);
-    },
-    { needsText: true }
-  );
-
-  route('post', '/api/questions/:id/like', async (req, res, { userId, id }) => {
-    const result = await pool.query(
-      `UPDATE user_questions SET liked = $1 WHERE id = $2 AND user_id = $3 RETURNING ${COLUMNS}`,
-      [req.body?.liked ? 1 : 0, id, userId]
-    );
-    sendRow(res, result);
+  app.post('/api/questions', authenticateToken, async (req, res) => {
+    try {
+      const text = String(req.body?.text ?? '').trim();
+      if (!text || text.length > MAX_LENGTH) {
+        return res.status(400).json({ message: text ? 'Текст слишком длинный' : 'text is required' });
+      }
+      const thought = await insertThought(pool, req.user.id, text);
+      res.status(201).json({ ...thought, comment_count: 0, created_at: toIsoUtc(thought.created_at) });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ message: 'Server error' });
+    }
   });
 
-  route('post', '/api/questions/:id/delete', async (_req, res, { userId, id }) => {
-    const result = await pool.query(
-      'DELETE FROM user_questions WHERE id = $1 AND user_id = $2 RETURNING id',
-      [id, userId]
-    );
-    if (!result.rows.length) return notFound(res);
-    await pool.query('DELETE FROM question_comments WHERE question_id = $1 AND user_id = $2', [
-      id,
-      userId,
-    ]);
-    res.json({ deleted: true, id });
-  });
-
-  route(
-    'post',
-    '/api/questions/:id/comments',
-    async (_req, res, { userId, id, text }) => {
-      const found = await pool.query(
-        'SELECT id FROM user_questions WHERE id = $1 AND user_id = $2',
-        [id, userId]
-      );
-      if (!found.rows.length) return notFound(res);
-      const result = await pool.query(
-        `INSERT INTO question_comments (user_id, question_id, body_text)
-         VALUES ($1, $2, $3) RETURNING ${COMMENT_COLUMNS}`,
-        [userId, id, text]
-      );
-      sendRow(res, result, 201);
-    },
-    { needsText: true }
-  );
-
-  route(
-    'put',
-    '/api/questions/comments/:id',
-    async (_req, res, { userId, id, text }) => {
-      const result = await pool.query(
-        `UPDATE question_comments SET body_text = $1 WHERE id = $2 AND user_id = $3
-         RETURNING ${COMMENT_COLUMNS}`,
-        [text, id, userId]
-      );
-      sendRow(res, result);
-    },
-    { needsText: true }
-  );
-
-  route('post', '/api/questions/comments/:id/delete', async (_req, res, { userId, id }) => {
-    const result = await pool.query(
-      'DELETE FROM question_comments WHERE id = $1 AND user_id = $2 RETURNING id',
-      [id, userId]
-    );
-    if (!result.rows.length) return notFound(res);
-    res.json({ deleted: true, id });
-  });
-
-  return { fetchQuestions, deleteAllQuestions };
+  return { moveOldQuestions, deleteOldQuestions };
 }
 
 module.exports = { setupQuestions };

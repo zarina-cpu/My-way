@@ -701,9 +701,6 @@ export default function App() {
   const [affirmationDeleteId, setAffirmationDeleteId] = useState(null);
   const [affirmationText, setAffirmationText] = useState('');
   const [affirmationSaving, setAffirmationSaving] = useState(false);
-  const [userQuestions, setUserQuestions] = useState([]);
-  const [questionComments, setQuestionComments] = useState([]);
-  const [openQuestionId, setOpenQuestionId] = useState(null);
   const [practiceSubtitle, setPracticeSubtitle] = useState('');
   const [practiceDescription, setPracticeDescription] = useState('');
   const [practiceSaving, setPracticeSaving] = useState(false);
@@ -820,8 +817,6 @@ export default function App() {
       setPracticeComments(data.practice_comments || []);
       setUserAffirmations(data.user_affirmations || []);
       setAffirmationComments(data.affirmation_comments || []);
-      setUserQuestions(data.user_questions || []);
-      setQuestionComments(data.question_comments || []);
       setDiary(data.diary || []);
       const journals = data.day_journals || [];
       setDayJournals(journals);
@@ -1607,9 +1602,6 @@ export default function App() {
     setAffirmationComments([]);
     setOpenPracticeId(null);
     setOpenAffirmationId(null);
-    setUserQuestions([]);
-    setQuestionComments([]);
-    setOpenQuestionId(null);
     clearDayJournalForm();
     setDayJournalDate(todayDateKey());
   };
@@ -3046,32 +3038,11 @@ export default function App() {
           <div className="space-y-6 pb-8 md:pb-0">
           {!practiceInsights.some((item) => String(item.id) === String(openInsightId)) && (
             <QuestionsBlock
-              questions={userQuestions}
-              setQuestions={setUserQuestions}
-              comments={questionComments}
-              setComments={setQuestionComments}
-              openId={openQuestionId}
-              setOpenId={setOpenQuestionId}
+              onSaved={(thought) => setPracticeInsights((prev) => [thought, ...prev])}
               errorText={saveErrorFromAxios}
-              ui={{
-                cardClass,
-                inputClass,
-                btnPrimary,
-                actionBtn: habitActionBtn,
-                iconBtn: archiveEntryIconBtn,
-                borderFrame,
-                borderDivider,
-                mutedText,
-                subtleText,
-                HeartIcon,
-                PencilIcon,
-                TrashIcon,
-                CommentIcon,
-                DeleteConfirm,
-              }}
+              ui={{ cardClass, inputClass, btnPrimary }}
             />
           )}
-          {!userQuestions.some((item) => String(item.id) === String(openQuestionId)) && (
           <section className={cardClass}>
             {(() => {
               const opened = practiceInsights.find(
@@ -3396,7 +3367,6 @@ export default function App() {
               );
             })()}
           </section>
-          )}
           </div>
         )}
 
