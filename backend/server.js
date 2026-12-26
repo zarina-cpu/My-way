@@ -19,6 +19,7 @@ const {
   clearUserAvatar,
 } = require('./avatar');
 const { localDateKey, toIsoUtc, nowIsoUtc } = require('./datetime');
+const { setupQuestions } = require('./questions');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
@@ -338,6 +339,7 @@ app.post('/api/auth/login', async (req, res) => {
 });
 
 setupOAuth(app, { pool, signToken });
+const { fetchQuestions, deleteAllQuestions } = setupQuestions(app, { pool });
 
 // --- User data ---
 
@@ -623,7 +625,13 @@ app.get('/api/user/data', authenticateToken, async (req, res) => {
       fetchAffirmationComments(userId).catch(() => []),
     ]);
 
+    const questionData = await fetchQuestions(userId).catch((err) => {
+      console.error('Questions skipped:', err.message);
+      return { user_questions: [], question_comments: [] };
+    });
+
     res.json({
+      ...questionData,
       user: profileRow ? userProfilePayload(profileRow) : null,
       moods: moods.rows.map((r) => serializeRowTimestamps(r, ['created_at'])),
       habits: habitsResult.rows.map(serializeHabitRow),
@@ -698,6 +706,7 @@ app.delete('/api/user/reset', authenticateToken, async (req, res) => {
     await client.query('DELETE FROM affirmation_comments WHERE user_id = $1', [userId]).catch(() => {});
     await client.query('DELETE FROM user_affirmations WHERE user_id = $1', [userId]).catch(() => {});
     await client.query('COMMIT');
+    await deleteAllQuestions(userId);
     res.json({ message: 'All user data cleared' });
   } catch (err) {
     await client.query('ROLLBACK');
