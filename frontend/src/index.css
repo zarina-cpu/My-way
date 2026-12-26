@@ -13,152 +13,152 @@
   }
 
   ::selection {
-    background-color: #FD9B23;
-    color: #1C1C22;
+    background-color: #FB7488;
+    color: #2B1A3C;
   }
 
   html.dark ::selection {
-    background-color: rgb(253 155 35 / 0.45);
-    color: #FDF8EB;
+    background-color: rgb(251 116 136 / 0.45);
+    color: #F2F1F5;
   }
 }
 
 body {
   min-height: 100vh;
-  color: #1C1C22;
-  background-color: #FDF8EB;
+  color: #2B1A3C;
+  background-color: #F2F1F5;
   background-image: linear-gradient(
-    165deg,
-    #FDF8EB 0%,
-    #FDE6C5 48%,
-    #FCD19D 100%
+    180deg,
+    #F2F1F5 0%,
+    #FB7488 35%,
+    #F05165 55%,
+    #AA4DB9 78%,
+    #4E3064 100%
   );
+  background-attachment: fixed;
 }
 
 html.dark {
-  color: #FDF8EB;
+  color: #F2F1F5;
 }
 
 html.dark body {
-  color: #FDF8EB;
-  background-color: #141418;
-  background-image:
-    radial-gradient(ellipse 110% 70% at 50% -15%, rgb(253 155 35 / 0.16) 0%, transparent 52%),
-    radial-gradient(ellipse 80% 50% at 100% 100%, rgb(226 130 80 / 0.1) 0%, transparent 45%),
-    linear-gradient(168deg, #101014 0%, #141418 40%, #1C1C22 100%);
+  color: #F2F1F5;
+  background-color: #1C1128;
+  background-image: linear-gradient(180deg, #4E3064 0%, #2B1A3C 45%, #160D20 100%);
 }
 
 @layer components {
   .app-card {
-    border-color: #E28250;
-    background-color: #FDE6C5;
+    border-color: #FB7488;
+    background-color: #F2F1F5;
   }
 
   .app-input {
-    border-color: #E28250;
-    background-color: #FDF8EB;
-    color: #1C1C22;
+    border-color: #FB7488;
+    background-color: #FFFFFF;
+    color: #2B1A3C;
   }
 
   .nav-link-active {
-    background-color: #FD9B23;
-    border: 1px solid #E28250;
-    color: #1C1C22;
-    box-shadow: 0 1px 2px rgb(226 130 80 / 0.28);
+    background-color: #FB7488;
+    border: 1px solid #F05165;
+    color: #2B1A3C;
+    box-shadow: 0 1px 2px rgb(240 81 101 / 0.28);
   }
 
   html.dark .nav-link-active {
-    background-color: #FD9B23;
-    border-color: rgb(226 130 80 / 0.55);
-    color: #1C1C22;
+    background-color: #FB7488;
+    border-color: rgb(240 81 101 / 0.55);
+    color: #2B1A3C;
     box-shadow: 0 1px 3px rgb(0 0 0 / 0.45);
   }
 
   html.dark .app-card:not(.habit-fill-will-do):not(.habit-fill-wont-do) {
-    background-color: #1C1C22;
-    border-color: rgb(253 155 35 / 0.35);
-    color: #FDF8EB;
+    background-color: #2B1A3C;
+    border-color: rgb(251 116 136 / 0.35);
+    color: #F2F1F5;
     box-shadow: 0 1px 0 rgb(0 0 0 / 0.4);
   }
 
   .app-card.habit-fill-will-do {
     background-image: linear-gradient(
       145deg,
-      #FDF8EB 0%,
-      #FDE6C5 50%,
-      #FCD19D 100%
+      #F2F1F5 0%,
+      #FBE3E8 50%,
+      #FDC2CB 100%
     );
-    background-color: #FDE6C5;
-    border-color: #FD9B23;
-    box-shadow: 0 1px 0 rgb(253 155 35 / 0.28);
+    background-color: #FBE3E8;
+    border-color: #FB7488;
+    box-shadow: 0 1px 0 rgb(251 116 136 / 0.28);
   }
 
   .app-card.habit-fill-wont-do {
     background-image: linear-gradient(
       145deg,
-      #FDE6C5 0%,
-      #FCD19D 50%,
-      #E28250 100%
+      #FBE3E8 0%,
+      #FDC2CB 50%,
+      #F05165 100%
     );
-    background-color: #FCD19D;
-    border-color: #E28250;
-    box-shadow: 0 1px 0 rgb(226 130 80 / 0.28);
+    background-color: #FDC2CB;
+    border-color: #F05165;
+    box-shadow: 0 1px 0 rgb(240 81 101 / 0.28);
   }
 
   html.dark .app-card.habit-fill-will-do {
     background-image: linear-gradient(
       145deg,
-      rgb(253 155 35 / 0.18) 0%,
-      rgb(28 28 34 / 0.96) 100%
+      rgb(251 116 136 / 0.18) 0%,
+      rgb(43 26 60 / 0.96) 100%
     );
-    background-color: #1C1C22;
-    border-color: rgb(253 155 35 / 0.4);
-    box-shadow: inset 0 1px 0 rgb(253 155 35 / 0.08);
+    background-color: #2B1A3C;
+    border-color: rgb(251 116 136 / 0.4);
+    box-shadow: inset 0 1px 0 rgb(251 116 136 / 0.08);
   }
 
   html.dark .app-card.habit-fill-wont-do {
     background-image: linear-gradient(
       145deg,
-      rgb(226 130 80 / 0.16) 0%,
-      rgb(20 20 24 / 0.96) 100%
+      rgb(240 81 101 / 0.16) 0%,
+      rgb(28 17 40 / 0.96) 100%
     );
-    background-color: #18181C;
-    border-color: rgb(226 130 80 / 0.38);
-    box-shadow: inset 0 1px 0 rgb(226 130 80 / 0.08);
+    background-color: #241633;
+    border-color: rgb(240 81 101 / 0.38);
+    box-shadow: inset 0 1px 0 rgb(240 81 101 / 0.08);
   }
 
   html.dark .app-input {
-    background-color: #141418;
-    border-color: rgb(253 155 35 / 0.32);
-    color: #FDF8EB;
+    background-color: #1C1128;
+    border-color: rgb(251 116 136 / 0.32);
+    color: #F2F1F5;
   }
 
   html.dark .app-input::placeholder {
-    color: #FCD19D;
+    color: #FDC2CB;
   }
 
   .btn-peach {
-    background-color: #FD9B23;
-    color: #1C1C22;
+    background-color: #FB7488;
+    color: #2B1A3C;
     font-weight: 600;
-    border: 1px solid #E28250;
+    border: 1px solid #F05165;
   }
 
   .btn-peach:hover {
-    background-color: #E28250;
-    color: #FDF8EB;
+    background-color: #F05165;
+    color: #F2F1F5;
   }
 
   html.dark .btn-peach {
-    background-color: #FD9B23;
-    border-color: rgb(226 130 80 / 0.65);
-    color: #1C1C22;
+    background-color: #FB7488;
+    border-color: rgb(240 81 101 / 0.65);
+    color: #2B1A3C;
     box-shadow: 0 1px 2px rgb(0 0 0 / 0.45);
   }
 
   html.dark .btn-peach:hover {
-    background-color: #E28250;
-    color: #FDF8EB;
+    background-color: #F05165;
+    color: #F2F1F5;
   }
 
   .emoji-peach {
@@ -177,10 +177,10 @@ html.dark body {
 @layer utilities {
   .scrollbar-calm {
     scrollbar-width: thin;
-    scrollbar-color: rgb(253 155 35 / 0.7) transparent;
+    scrollbar-color: rgb(251 116 136 / 0.7) transparent;
   }
 
   html.dark .scrollbar-calm {
-    scrollbar-color: rgb(226 130 80 / 0.5) transparent;
+    scrollbar-color: rgb(240 81 101 / 0.5) transparent;
   }
 }
