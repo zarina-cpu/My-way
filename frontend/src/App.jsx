@@ -692,6 +692,14 @@ export default function App() {
   const [commentDelete, setCommentDelete] = useState(null);
   const [extraDeleteSaving, setExtraDeleteSaving] = useState(false);
   const [commentEditSaving, setCommentEditSaving] = useState(false);
+  const [userAffirmations, setUserAffirmations] = useState([]);
+  const [affirmationComments, setAffirmationComments] = useState([]);
+  const [openAffirmationId, setOpenAffirmationId] = useState(null);
+  const [affirmationCommentDraft, setAffirmationCommentDraft] = useState('');
+  const [affirmationCommentSaving, setAffirmationCommentSaving] = useState(false);
+  const [affirmationDeleteId, setAffirmationDeleteId] = useState(null);
+  const [affirmationText, setAffirmationText] = useState('');
+  const [affirmationSaving, setAffirmationSaving] = useState(false);
   const [practiceSubtitle, setPracticeSubtitle] = useState('');
   const [practiceDescription, setPracticeDescription] = useState('');
   const [practiceSaving, setPracticeSaving] = useState(false);
@@ -806,6 +814,8 @@ export default function App() {
       setInsightComments(data.insight_comments || []);
       setUserPractices(data.user_practices || []);
       setPracticeComments(data.practice_comments || []);
+      setUserAffirmations(data.user_affirmations || []);
+      setAffirmationComments(data.affirmation_comments || []);
       setDiary(data.diary || []);
       const journals = data.day_journals || [];
       setDayJournals(journals);
@@ -1232,6 +1242,12 @@ export default function App() {
         text: item.description,
         subtitle: item.subtitle || '',
       });
+    } else if (type === 'affirmation') {
+      setInlineEdit({
+        type,
+        id: item.id,
+        text: item.description,
+      });
     } else if (type === 'insight') {
       setInlineEdit({
         type,
@@ -1295,6 +1311,18 @@ export default function App() {
             subtitle: (inlineEdit.subtitle || '').trim(),
           }));
           setUserPractices((prev) =>
+            prev.map((p) =>
+              Number(p.id) === Number(id)
+                ? { ...p, ...data, comment_count: data.comment_count ?? p.comment_count }
+                : p
+            )
+          );
+          break;
+        case 'affirmation':
+          ({ data } = await axios.put(`/api/affirmations/${id}`, {
+            description: inlineEdit.text.trim(),
+          }));
+          setUserAffirmations((prev) =>
             prev.map((p) =>
               Number(p.id) === Number(id)
                 ? { ...p, ...data, comment_count: data.comment_count ?? p.comment_count }
@@ -1565,6 +1593,14 @@ export default function App() {
     setAchievements([]);
     setDiary([]);
     setDayJournals([]);
+    setPracticeInsights([]);
+    setInsightComments([]);
+    setUserPractices([]);
+    setPracticeComments([]);
+    setUserAffirmations([]);
+    setAffirmationComments([]);
+    setOpenPracticeId(null);
+    setOpenAffirmationId(null);
     clearDayJournalForm();
     setDayJournalDate(todayDateKey());
   };
@@ -1611,6 +1647,7 @@ export default function App() {
     { id: 'diary', label: 'Твой день' },
     { id: 'hall', label: 'Достижения' },
     { id: 'insights', label: 'Мысли и идеи' },
+    { id: 'affirmations', label: 'Аффирмации' },
     { id: 'practice', label: 'Практика' },
     { id: 'analytics', label: 'Аналитика' },
     { id: 'settings', label: 'Настройки' },
@@ -1855,10 +1892,16 @@ export default function App() {
       const url =
         commentEdit.kind === 'insight'
           ? `/api/insights/comments/${commentEdit.id}`
-          : `/api/practices/comments/${commentEdit.id}`;
+          : commentEdit.kind === 'affirmation'
+            ? `/api/affirmations/comments/${commentEdit.id}`
+            : `/api/practices/comments/${commentEdit.id}`;
       const { data } = await axios.put(url, { text: commentEdit.text.trim() });
       if (commentEdit.kind === 'insight') {
         setInsightComments((prev) =>
+          prev.map((c) => (String(c.id) === String(data.id) ? data : c))
+        );
+      } else if (commentEdit.kind === 'affirmation') {
+        setAffirmationComments((prev) =>
           prev.map((c) => (String(c.id) === String(data.id) ? data : c))
         );
       } else {
@@ -1890,6 +1933,23 @@ export default function App() {
           setPracticeInsights((prev) =>
             prev.map((p) =>
               String(p.id) === String(removed.insight_id)
+                ? { ...p, comment_count: Math.max(0, (Number(p.comment_count) || 1) - 1) }
+                : p
+            )
+          );
+        }
+      } else if (commentDelete.kind === 'affirmation') {
+        await axios.post(`/api/affirmations/comments/${commentDelete.id}/delete`);
+        const removed = affirmationComments.find(
+          (c) => String(c.id) === String(commentDelete.id)
+        );
+        setAffirmationComments((prev) =>
+          prev.filter((c) => String(c.id) !== String(commentDelete.id))
+        );
+        if (removed) {
+          setUserAffirmations((prev) =>
+            prev.map((p) =>
+              String(p.id) === String(removed.affirmation_id)
                 ? { ...p, comment_count: Math.max(0, (Number(p.comment_count) || 1) - 1) }
                 : p
             )
@@ -1943,6 +2003,110 @@ export default function App() {
       setUserPractices((prev) =>
         prev.map((p) =>
           String(p.id) === String(practice.id) ? { ...p, liked: liked ? 1 : 0 } : p
+        )
+      );
+      if (data.practice_insights) setPracticeInsights(data.practice_insights);
+    } catch (err) {
+      alert(saveErrorFromAxios(err));
+    }
+  };
+
+  const saveAffirmation = async (e) => {
+    e.preventDefault();
+    const description = affirmationText.trim();
+    if (!description || affirmationSaving) return;
+    setAffirmationSaving(true);
+    try {
+      const { data } = await axios.post('/api/affirmations', { description });
+      setUserAffirmations((prev) => [data, ...prev]);
+      setAffirmationText('');
+    } catch (err) {
+      alert(saveErrorFromAxios(err));
+    } finally {
+      setAffirmationSaving(false);
+    }
+  };
+
+  const requestAffirmationDelete = (id) => {
+    setAffirmationDeleteId(id);
+    setPracticeDeleteId(null);
+    setInsightDeleteId(null);
+    setCommentDelete(null);
+    cancelInlineEdit();
+  };
+
+  const confirmAffirmationDelete = async () => {
+    const id = affirmationDeleteId;
+    if (id == null || extraDeleteSaving) return;
+    setExtraDeleteSaving(true);
+    try {
+      await axios.post(`/api/affirmations/${id}/delete`);
+      setUserAffirmations((prev) => prev.filter((p) => String(p.id) !== String(id)));
+      setAffirmationComments((prev) =>
+        prev.filter((c) => String(c.affirmation_id) !== String(id))
+      );
+      if (String(openAffirmationId) === String(id)) {
+        setOpenAffirmationId(null);
+        setAffirmationCommentDraft('');
+      }
+      setAffirmationDeleteId(null);
+    } catch (err) {
+      alert(saveErrorFromAxios(err));
+    } finally {
+      setExtraDeleteSaving(false);
+    }
+  };
+
+  const commentsForAffirmation = (affirmationId) =>
+    affirmationComments.filter((c) => String(c.affirmation_id) === String(affirmationId));
+
+  const affirmationCommentCount = (item) => {
+    const loaded = commentsForAffirmation(item.id).length;
+    if (loaded > 0) return loaded;
+    return Number(item.comment_count) || 0;
+  };
+
+  const openAffirmation = (item) => {
+    setOpenAffirmationId(item.id);
+    setAffirmationCommentDraft('');
+  };
+
+  const closeOpenAffirmation = () => {
+    setOpenAffirmationId(null);
+    setAffirmationCommentDraft('');
+    cancelInlineEdit();
+  };
+
+  const saveAffirmationComment = async (e) => {
+    e.preventDefault();
+    const text = affirmationCommentDraft.trim();
+    if (!text || affirmationCommentSaving || openAffirmationId == null) return;
+    setAffirmationCommentSaving(true);
+    try {
+      const { data } = await axios.post(`/api/affirmations/${openAffirmationId}/comments`, { text });
+      setAffirmationComments((prev) => [...prev, data]);
+      setUserAffirmations((prev) =>
+        prev.map((p) =>
+          String(p.id) === String(openAffirmationId)
+            ? { ...p, comment_count: (Number(p.comment_count) || 0) + 1 }
+            : p
+        )
+      );
+      setAffirmationCommentDraft('');
+    } catch (err) {
+      alert(saveErrorFromAxios(err));
+    } finally {
+      setAffirmationCommentSaving(false);
+    }
+  };
+
+  const toggleAffirmationLike = async (item) => {
+    const liked = !Boolean(Number(item.liked));
+    try {
+      const { data } = await axios.post(`/api/affirmations/${item.id}/like`, { liked });
+      setUserAffirmations((prev) =>
+        prev.map((p) =>
+          String(p.id) === String(item.id) ? { ...p, liked: liked ? 1 : 0 } : p
         )
       );
       if (data.practice_insights) setPracticeInsights(data.practice_insights);
@@ -2128,7 +2292,7 @@ export default function App() {
             </button>
           </div>
         </div>
-        <nav className="w-full max-w-none px-2 sm:px-3 pb-3 hidden md:grid grid-cols-7 gap-2">
+        <nav className="w-full max-w-none px-2 sm:px-3 pb-3 hidden md:grid grid-cols-4 lg:grid-cols-8 gap-2">
           {navItems.map((item) => (
             <button
               key={item.id}
@@ -3196,6 +3360,325 @@ export default function App() {
           </section>
         )}
 
+        {currentScreen === 'affirmations' && (
+          <div className="space-y-6 pb-8 md:pb-0">
+            <section className={cardClass}>
+              {(() => {
+                const opened = userAffirmations.find(
+                  (item) => String(item.id) === String(openAffirmationId)
+                );
+                if (opened) {
+                  const openedComments = commentsForAffirmation(opened.id);
+                  return (
+                    <>
+                      <button
+                        type="button"
+                        className={`${habitActionBtn} mb-4`}
+                        onClick={closeOpenAffirmation}
+                      >
+                        ← К аффирмациям
+                      </button>
+                      {String(affirmationDeleteId) === String(opened.id) ? (
+                        <div className="space-y-2">
+                          <p className="whitespace-pre-wrap leading-relaxed text-sm">{opened.description}</p>
+                          <DeleteConfirm
+                            text="Удалить эту аффирмацию безвозвратно?"
+                            saving={extraDeleteSaving}
+                            onYes={confirmAffirmationDelete}
+                            onNo={() => setAffirmationDeleteId(null)}
+                          />
+                        </div>
+                      ) : isInlineEditing('affirmation', opened.id) ? (
+                        <form onSubmit={saveInlineEdit} className="space-y-2">
+                          <textarea
+                            className={`${inputClass} min-h-[80px] text-sm`}
+                            value={inlineEdit.text}
+                            onChange={(e) => patchInlineEdit({ text: e.target.value })}
+                            required
+                          />
+                          {inlineEditError && (
+                            <p className="text-sm text-accent-700 dark:text-accent-400">
+                              {inlineEditError}
+                            </p>
+                          )}
+                          <div className="flex gap-2 flex-wrap">
+                            <button type="submit" className={btnPrimary}>Сохранить</button>
+                            <button type="button" className={habitActionBtn} onClick={cancelInlineEdit}>
+                              Отмена
+                            </button>
+                          </div>
+                        </form>
+                      ) : (
+                        <div className="flex items-start gap-2">
+                          <div className="flex-1 min-w-0">
+                            <p className="whitespace-pre-wrap leading-relaxed text-sm">
+                              {opened.description}
+                            </p>
+                            <time className={`text-xs ${subtleText} mt-2 block`}>
+                              {formatLocalDate(opened.created_at)}
+                            </time>
+                          </div>
+                          <div className="flex flex-col gap-0.5 shrink-0">
+                            <button
+                              type="button"
+                              className={`${archiveEntryIconBtn} ${
+                                Boolean(Number(opened.liked)) ? 'text-rose-500 dark:text-rose-300' : ''
+                              }`}
+                              title={Boolean(Number(opened.liked)) ? 'Убрать из мыслей' : 'Нравится'}
+                              aria-label="Нравится"
+                              onClick={() => toggleAffirmationLike(opened)}
+                            >
+                              <HeartIcon className="w-3.5 h-3.5" filled={Boolean(Number(opened.liked))} />
+                            </button>
+                            <button
+                              type="button"
+                              className={archiveEntryIconBtn}
+                              title="Изменить"
+                              aria-label="Изменить аффирмацию"
+                              onClick={() => startInlineEdit('affirmation', opened)}
+                            >
+                              <PencilIcon className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
+                              title="Удалить"
+                              aria-label="Удалить аффирмацию"
+                              onClick={() => requestAffirmationDelete(opened.id)}
+                            >
+                              <TrashIcon className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                      <div className={`mt-6 border-t ${borderDivider} pt-4`}>
+                        <h3 className="font-semibold mb-3 flex items-center gap-2 text-sm">
+                          <CommentIcon className="w-4 h-4" />
+                          Комментарии
+                          {openedComments.length > 0 ? (
+                            <span className={subtleText}>{openedComments.length}</span>
+                          ) : null}
+                        </h3>
+                        {openedComments.length === 0 ? (
+                          <p className={`text-sm mb-3 ${mutedText}`}>Пока нет комментариев</p>
+                        ) : (
+                          <ul className="space-y-2 mb-4">
+                            {openedComments.map((comment) => (
+                              <li
+                                key={comment.id}
+                                className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
+                              >
+                                {isCommentDeleting('affirmation', comment.id) ? (
+                                  <div className="space-y-2">
+                                    <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
+                                    <DeleteConfirm
+                                      text="Удалить этот комментарий?"
+                                      saving={extraDeleteSaving}
+                                      onYes={confirmCommentDelete}
+                                      onNo={() => setCommentDelete(null)}
+                                    />
+                                  </div>
+                                ) : isCommentEditing('affirmation', comment.id) ? (
+                                  <form onSubmit={saveCommentEdit} className="space-y-2">
+                                    <textarea
+                                      className={`${inputClass} min-h-[80px] text-sm`}
+                                      value={commentEdit.text}
+                                      onChange={(e) =>
+                                        setCommentEdit((prev) => ({ ...prev, text: e.target.value }))
+                                      }
+                                      required
+                                    />
+                                    <div className="flex gap-2 flex-wrap">
+                                      <button
+                                        type="submit"
+                                        className={btnPrimary}
+                                        disabled={commentEditSaving || !commentEdit.text.trim()}
+                                      >
+                                        {commentEditSaving ? 'Сохранение…' : 'Сохранить'}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={habitActionBtn}
+                                        onClick={() => setCommentEdit(null)}
+                                      >
+                                        Отмена
+                                      </button>
+                                    </div>
+                                  </form>
+                                ) : (
+                                  <div className="flex items-start gap-2">
+                                    <div className="flex-1 min-w-0">
+                                      <p className="whitespace-pre-wrap leading-relaxed">{comment.body_text}</p>
+                                      <time className={`text-xs ${subtleText} mt-1 block`}>
+                                        {formatLocalDate(comment.created_at)}
+                                        {formatTime(comment.created_at)
+                                          ? ` · ${formatTime(comment.created_at)}`
+                                          : ''}
+                                      </time>
+                                    </div>
+                                    <div className="flex flex-col gap-0.5 shrink-0">
+                                      <button
+                                        type="button"
+                                        className={archiveEntryIconBtn}
+                                        title="Изменить"
+                                        aria-label="Изменить комментарий"
+                                        onClick={() => startCommentEdit('affirmation', comment)}
+                                      >
+                                        <PencilIcon className="w-3.5 h-3.5" />
+                                      </button>
+                                      <button
+                                        type="button"
+                                        className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
+                                        title="Удалить"
+                                        aria-label="Удалить комментарий"
+                                        onClick={() => requestCommentDelete('affirmation', comment.id)}
+                                      >
+                                        <TrashIcon className="w-3.5 h-3.5" />
+                                      </button>
+                                    </div>
+                                  </div>
+                                )}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        <form onSubmit={saveAffirmationComment} className="space-y-2">
+                          <textarea
+                            className={`${inputClass} min-h-[80px]`}
+                            placeholder="Написать комментарий…"
+                            value={affirmationCommentDraft}
+                            onChange={(e) => setAffirmationCommentDraft(e.target.value)}
+                            required
+                          />
+                          <button
+                            type="submit"
+                            className={btnPrimary}
+                            disabled={affirmationCommentSaving || !affirmationCommentDraft.trim()}
+                          >
+                            {affirmationCommentSaving ? 'Сохранение…' : 'Добавить комментарий'}
+                          </button>
+                        </form>
+                      </div>
+                    </>
+                  );
+                }
+                return (
+                  <>
+                    <h2 className="font-semibold mb-4">Аффирмации</h2>
+                    <form onSubmit={saveAffirmation} className="space-y-3">
+                      <textarea
+                        className={`${inputClass} min-h-[120px]`}
+                        placeholder="Аффирмация…"
+                        value={affirmationText}
+                        onChange={(e) => setAffirmationText(e.target.value)}
+                        required
+                      />
+                      <button type="submit" className={btnPrimary} disabled={affirmationSaving}>
+                        {affirmationSaving ? 'Сохранение…' : 'Сохранить'}
+                      </button>
+                    </form>
+                    {userAffirmations.length > 0 ? (
+                      <ul className={`mt-6 space-y-3 border-t ${borderDivider} pt-4`}>
+                        {userAffirmations.map((item) => {
+                          const count = affirmationCommentCount(item);
+                          return (
+                            <li
+                              key={item.id}
+                              className={`w-full text-sm rounded-xl border ${borderFrame} bg-warm-50/80 dark:bg-cocoa-800/40 p-3`}
+                            >
+                              {String(affirmationDeleteId) === String(item.id) ? (
+                                <div className="space-y-2">
+                                  <p className="whitespace-pre-wrap leading-relaxed line-clamp-3">{item.description}</p>
+                                  <DeleteConfirm
+                                    text="Удалить эту аффирмацию безвозвратно?"
+                                    saving={extraDeleteSaving}
+                                    onYes={confirmAffirmationDelete}
+                                    onNo={() => setAffirmationDeleteId(null)}
+                                  />
+                                </div>
+                              ) : isInlineEditing('affirmation', item.id) ? (
+                                <form onSubmit={saveInlineEdit} className="space-y-2">
+                                  <textarea
+                                    className={`${inputClass} min-h-[80px] text-sm`}
+                                    value={inlineEdit.text}
+                                    onChange={(e) => patchInlineEdit({ text: e.target.value })}
+                                    required
+                                  />
+                                  {inlineEditError && (
+                                    <p className="text-sm text-accent-700 dark:text-accent-400">
+                                      {inlineEditError}
+                                    </p>
+                                  )}
+                                  <div className="flex gap-2 flex-wrap">
+                                    <button type="submit" className={btnPrimary}>Сохранить</button>
+                                    <button type="button" className={habitActionBtn} onClick={cancelInlineEdit}>
+                                      Отмена
+                                    </button>
+                                  </div>
+                                </form>
+                              ) : (
+                                <div className="flex items-start gap-2">
+                                  <button
+                                    type="button"
+                                    className="flex-1 min-w-0 text-left touch-manipulation"
+                                    onClick={() => openAffirmation(item)}
+                                  >
+                                    <p className="whitespace-pre-wrap leading-relaxed line-clamp-3">
+                                      {item.description}
+                                    </p>
+                                    <div className={`text-xs ${subtleText} mt-2 flex items-center gap-3`}>
+                                      <time>{formatLocalDate(item.created_at)}</time>
+                                      <span className="inline-flex items-center gap-1">
+                                        <CommentIcon className="w-3.5 h-3.5" />
+                                        {count > 0 ? count : null}
+                                      </span>
+                                    </div>
+                                  </button>
+                                  <div className="flex flex-col gap-0.5 shrink-0">
+                                    <button
+                                      type="button"
+                                      className={`${archiveEntryIconBtn} ${
+                                        Boolean(Number(item.liked)) ? 'text-rose-500 dark:text-rose-300' : ''
+                                      }`}
+                                      title={Boolean(Number(item.liked)) ? 'Убрать из мыслей' : 'Нравится'}
+                                      aria-label="Нравится"
+                                      onClick={() => toggleAffirmationLike(item)}
+                                    >
+                                      <HeartIcon className="w-3.5 h-3.5" filled={Boolean(Number(item.liked))} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={archiveEntryIconBtn}
+                                      title="Изменить"
+                                      aria-label="Изменить аффирмацию"
+                                      onClick={() => startInlineEdit('affirmation', item)}
+                                    >
+                                      <PencilIcon className="w-3.5 h-3.5" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className={`${archiveEntryIconBtn} text-accent-700 dark:text-accent-400`}
+                                      title="Удалить"
+                                      aria-label="Удалить аффирмацию"
+                                      onClick={() => requestAffirmationDelete(item.id)}
+                                    >
+                                      <TrashIcon className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </div>
+                              )}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    ) : null}
+                  </>
+                );
+              })()}
+            </section>
+          </div>
+        )}
+
         {currentScreen === 'practice' && (
           <div className="space-y-6 pb-8 md:pb-0">
             <section className={cardClass}>
@@ -4131,7 +4614,7 @@ export default function App() {
             </button>
           ))}
         </div>
-        <div className="grid grid-cols-3 gap-1">
+        <div className="grid grid-cols-4 gap-1">
           {navItems.slice(4).map((item) => (
             <button
               key={item.id}

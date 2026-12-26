@@ -370,6 +370,70 @@ async function ensurePracticeCommentsTable() {
   practiceCommentsEnsured = true;
 }
 
+let affirmationsEnsured = false;
+
+async function ensureAffirmations() {
+  if (affirmationsEnsured) return;
+  const tableSql = pool.isTurso
+    ? `CREATE TABLE IF NOT EXISTS user_affirmations (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         user_id INTEGER NOT NULL,
+         description TEXT NOT NULL,
+         liked INTEGER NOT NULL DEFAULT 0,
+         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+       )`
+    : `CREATE TABLE IF NOT EXISTS user_affirmations (
+         id SERIAL PRIMARY KEY,
+         user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+         description TEXT NOT NULL,
+         liked INT NOT NULL DEFAULT 0,
+         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+       )`;
+  const commentsSql = pool.isTurso
+    ? `CREATE TABLE IF NOT EXISTS affirmation_comments (
+         id INTEGER PRIMARY KEY AUTOINCREMENT,
+         user_id INTEGER NOT NULL,
+         affirmation_id INTEGER NOT NULL,
+         body_text TEXT NOT NULL,
+         created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+       )`
+    : `CREATE TABLE IF NOT EXISTS affirmation_comments (
+         id SERIAL PRIMARY KEY,
+         user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+         affirmation_id INT NOT NULL,
+         body_text TEXT NOT NULL,
+         created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+       )`;
+  await pool.query(tableSql);
+  await pool.query(commentsSql);
+  await pool
+    .query(
+      `CREATE INDEX IF NOT EXISTS affirmation_comments_item_idx
+       ON affirmation_comments (user_id, affirmation_id)`
+    )
+    .catch(() => {});
+  await pool
+    .query(`ALTER TABLE practice_insights ADD COLUMN affirmation_id INTEGER`)
+    .catch(() => {});
+  affirmationsEnsured = true;
+}
+
+async function fetchAffirmationComments(userId, affirmationId) {
+  await ensureAffirmations();
+  const sql = affirmationId
+    ? `SELECT id, affirmation_id, body_text, created_at
+       FROM affirmation_comments
+       WHERE user_id = $1 AND affirmation_id = $2
+       ORDER BY created_at ASC`
+    : `SELECT id, affirmation_id, body_text, created_at
+       FROM affirmation_comments
+       WHERE user_id = $1
+       ORDER BY created_at ASC`;
+  const args = affirmationId ? [userId, affirmationId] : [userId];
+  const list = await pool.query(sql, args);
+  return list.rows.map((r) => serializeRowTimestamps(r, ['created_at']));
+}
+
 let insightCommentsEnsured = false;
 
 async function ensureInsightExtras() {
@@ -446,6 +510,7 @@ app.get('/api/user/data', authenticateToken, async (req, res) => {
     const userId = req.user.id;
     await ensurePracticeCommentsTable().catch(() => {});
     await ensureInsightExtras().catch(() => {});
+    await ensureAffirmations().catch(() => {});
     const profileResult = await pool.query(
       'SELECT email, phone, avatar_url, avatar_source, oauth_provider FROM users WHERE id = $1',
       [userId]
@@ -522,7 +587,22 @@ app.get('/api/user/data', authenticateToken, async (req, res) => {
       }
     };
 
-    const [achievements, diary, dayJournals, practiceInsights, userPractices, practiceComments, insightComments] = await Promise.all([
+    const userAffirmationsQuery = async () => {
+      try {
+        await ensureAffirmations();
+        return await pool.query(
+          `SELECT id, description, created_at, COALESCE(liked, 0) AS liked,
+                  (SELECT COUNT(*) FROM affirmation_comments c
+                    WHERE c.affirmation_id = user_affirmations.id AND c.user_id = $1) AS comment_count
+           FROM user_affirmations WHERE user_id = $1 ORDER BY created_at DESC`,
+          [userId]
+        );
+      } catch {
+        return { rows: [] };
+      }
+    };
+
+    const [achievements, diary, dayJournals, practiceInsights, userPractices, practiceComments, insightComments, userAffirmations, affirmationComments] = await Promise.all([
       achievementsQuery(),
       pool.query(
         'SELECT id, text_reflection, created_at FROM diary_entries WHERE user_id = $1 ORDER BY created_at DESC',
@@ -539,6 +619,8 @@ app.get('/api/user/data', authenticateToken, async (req, res) => {
       userPracticesQuery(),
       fetchPracticeComments(userId).catch(() => []),
       fetchInsightComments(userId).catch(() => []),
+      userAffirmationsQuery(),
+      fetchAffirmationComments(userId).catch(() => []),
     ]);
 
     res.json({
@@ -560,6 +642,13 @@ app.get('/api/user/data', authenticateToken, async (req, res) => {
         )
       ),
       practice_comments: practiceComments || [],
+      user_affirmations: (userAffirmations.rows || []).map((r) =>
+        serializeRowTimestamps(
+          { liked: r.liked ?? 0, comment_count: Number(r.comment_count) || 0, ...r },
+          ['created_at']
+        )
+      ),
+      affirmation_comments: affirmationComments || [],
     });
   } catch (err) {
     console.error(err);
@@ -606,6 +695,8 @@ app.delete('/api/user/reset', authenticateToken, async (req, res) => {
     await client.query('DELETE FROM practice_insights WHERE user_id = $1', [userId]).catch(() => {});
     await client.query('DELETE FROM practice_comments WHERE user_id = $1', [userId]).catch(() => {});
     await client.query('DELETE FROM user_practices WHERE user_id = $1', [userId]).catch(() => {});
+    await client.query('DELETE FROM affirmation_comments WHERE user_id = $1', [userId]).catch(() => {});
+    await client.query('DELETE FROM user_affirmations WHERE user_id = $1', [userId]).catch(() => {});
     await client.query('COMMIT');
     res.json({ message: 'All user data cleared' });
   } catch (err) {
@@ -1405,6 +1496,195 @@ app.post('/api/practices/:id/like', authenticateToken, async (req, res) => {
     }
     res.json({
       id: practiceId,
+      liked,
+      practice_insights: await fetchPracticeInsights(userId),
+    });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/affirmations', authenticateToken, async (req, res) => {
+  try {
+    const description = String(req.body.description ?? '').trim();
+    if (!description) {
+      return res.status(400).json({ message: 'description is required' });
+    }
+    await ensureAffirmations();
+    const result = await pool.query(
+      `INSERT INTO user_affirmations (user_id, description)
+       VALUES ($1, $2)
+       RETURNING id, description, created_at, COALESCE(liked, 0) AS liked`,
+      [req.user.id, description]
+    );
+    res.status(201).json(
+      serializeRowTimestamps(
+        { liked: 0, comment_count: 0, ...result.rows[0] },
+        ['created_at']
+      )
+    );
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/affirmations/:id/delete', authenticateToken, async (req, res) => {
+  try {
+    const affirmationId = Number(req.params.id);
+    const result = await pool.query(
+      `DELETE FROM user_affirmations WHERE id = $1 AND user_id = $2 RETURNING id`,
+      [affirmationId, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Affirmation not found' });
+    }
+    await pool.query(
+      `UPDATE practice_insights SET affirmation_id = NULL
+       WHERE user_id = $1 AND affirmation_id = $2`,
+      [req.user.id, affirmationId]
+    ).catch(() => {});
+    await pool.query(
+      `DELETE FROM affirmation_comments WHERE user_id = $1 AND affirmation_id = $2`,
+      [req.user.id, affirmationId]
+    ).catch(() => {});
+    res.json({ deleted: true, id: affirmationId });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.put('/api/affirmations/:id', authenticateToken, async (req, res) => {
+  try {
+    const affirmationId = Number(req.params.id);
+    const description = String(req.body.description ?? '').trim();
+    if (!description) {
+      return res.status(400).json({ message: 'description is required' });
+    }
+    const result = await pool.query(
+      `UPDATE user_affirmations
+       SET description = $1
+       WHERE id = $2 AND user_id = $3
+       RETURNING id, description, created_at, COALESCE(liked, 0) AS liked`,
+      [description, affirmationId, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Affirmation not found' });
+    }
+    res.json(serializeRowTimestamps(result.rows[0], ['created_at']));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/affirmations/:id/comments', authenticateToken, async (req, res) => {
+  try {
+    const affirmationId = Number(req.params.id);
+    const bodyText = String(req.body.text ?? req.body.body_text ?? '').trim();
+    if (!bodyText) {
+      return res.status(400).json({ message: 'text is required' });
+    }
+    if (bodyText.length > 4000) {
+      return res.status(400).json({ message: 'Комментарий слишком длинный' });
+    }
+    const found = await pool.query(
+      `SELECT id FROM user_affirmations WHERE id = $1 AND user_id = $2`,
+      [affirmationId, req.user.id]
+    );
+    if (found.rows.length === 0) {
+      return res.status(404).json({ message: 'Affirmation not found' });
+    }
+    await ensureAffirmations();
+    const result = await pool.query(
+      `INSERT INTO affirmation_comments (user_id, affirmation_id, body_text)
+       VALUES ($1, $2, $3)
+       RETURNING id, affirmation_id, body_text, created_at`,
+      [req.user.id, affirmationId, bodyText]
+    );
+    res.status(201).json(serializeRowTimestamps(result.rows[0], ['created_at']));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.put('/api/affirmations/comments/:id', authenticateToken, async (req, res) => {
+  try {
+    const commentId = Number(req.params.id);
+    const bodyText = String(req.body.text ?? req.body.body_text ?? '').trim();
+    if (!bodyText) {
+      return res.status(400).json({ message: 'text is required' });
+    }
+    const result = await pool.query(
+      `UPDATE affirmation_comments SET body_text = $1
+       WHERE id = $2 AND user_id = $3
+       RETURNING id, affirmation_id, body_text, created_at`,
+      [bodyText, commentId, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Comment not found' });
+    }
+    res.json(serializeRowTimestamps(result.rows[0], ['created_at']));
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/affirmations/comments/:id/delete', authenticateToken, async (req, res) => {
+  try {
+    const commentId = Number(req.params.id);
+    const result = await pool.query(
+      `DELETE FROM affirmation_comments WHERE id = $1 AND user_id = $2 RETURNING id, affirmation_id`,
+      [commentId, req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ message: 'Comment not found' });
+    }
+    res.json({ deleted: true, id: commentId, affirmation_id: result.rows[0].affirmation_id });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ message: 'Server error' });
+  }
+});
+
+app.post('/api/affirmations/:id/like', authenticateToken, async (req, res) => {
+  try {
+    const affirmationId = Number(req.params.id);
+    const liked = Boolean(req.body.liked);
+    const userId = req.user.id;
+    await ensureAffirmations();
+    const found = await pool.query(
+      `SELECT id, description FROM user_affirmations WHERE id = $1 AND user_id = $2`,
+      [affirmationId, userId]
+    );
+    if (found.rows.length === 0) {
+      return res.status(404).json({ message: 'Affirmation not found' });
+    }
+    const row = found.rows[0];
+    await pool.query(`UPDATE user_affirmations SET liked = $1 WHERE id = $2 AND user_id = $3`, [
+      liked ? 1 : 0,
+      affirmationId,
+      userId,
+    ]);
+    if (liked) {
+      await insertInsightIfMissing(
+        userId,
+        `SELECT id FROM practice_insights
+         WHERE user_id = $1 AND affirmation_id = $2 AND source_type = 'affirmation'`,
+        [userId, affirmationId],
+        `INSERT INTO practice_insights (
+           user_id, source_type, affirmation_id, title, body_text, section_label, liked
+         ) VALUES ($1, 'affirmation', $2, $3, $4, $5, 1)
+         RETURNING id`,
+        [userId, affirmationId, 'Аффирмация', row.description, 'Аффирмация']
+      );
+    }
+    res.json({
+      id: affirmationId,
       liked,
       practice_insights: await fetchPracticeInsights(userId),
     });
