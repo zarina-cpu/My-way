@@ -11,6 +11,7 @@ export default function DataReset({ onChanged, errorText, ui }) {
   const [backups, setBackups] = useState([]);
   const [deleteId, setDeleteId] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [restored, setRestored] = useState(false);
 
   const { DeleteConfirm } = ui;
 
@@ -46,6 +47,7 @@ export default function DataReset({ onChanged, errorText, ui }) {
     e.preventDefault();
     if (!confirmed) return;
     run(async () => {
+      setRestored(false);
       await axios.delete('/api/user/reset');
       close();
       await loadBackups();
@@ -58,7 +60,7 @@ export default function DataReset({ onChanged, errorText, ui }) {
       await axios.post(`/api/user/backups/${id}/restore`);
       await loadBackups();
       await onChanged();
-      alert('Данные восстановлены');
+      setRestored(true);
     });
 
   const deleteForever = () =>
@@ -99,21 +101,23 @@ export default function DataReset({ onChanged, errorText, ui }) {
           </div>
         </form>
       ) : (
-        <button type="button" onClick={() => setAsking(true)} className={`w-full mb-3 ${ui.btnPrimary}`}>
+        <button type="button" onClick={() => setAsking(true)} className={`w-full mb-3 ${ui.quietBtn}`}>
           Стереть все данные
         </button>
       )}
 
+      {restored ? (
+        <p role="status" className={`mb-3 rounded-xl border ${ui.borderFrame} px-4 py-3 text-sm`}>
+          ✓ Данные восстановлены
+        </p>
+      ) : null}
+
       {backups.length > 0 ? (
-        <div className={`mb-3 rounded-xl border ${ui.borderFrame} p-3 text-sm`}>
-          <h3 className="font-semibold mb-2">Удалённые данные</h3>
-          <ul className="space-y-3">
+        <div className={`mb-3 rounded-xl border ${ui.borderFrame} px-4 py-3 text-sm`}>
+          <h3 className="font-semibold mb-1">Удалённые данные</h3>
+          <ul>
             {backups.map((backup) => (
-              <li key={backup.id} className="space-y-2">
-                <p>
-                  Стёрты {formatLocalDate(backup.created_at)} в {formatLocalTime(backup.created_at)}.
-                  Можно вернуть до {formatLocalDate(backup.expires_at)}.
-                </p>
+              <li key={backup.id} className="py-2">
                 {deleteId === backup.id ? (
                   <DeleteConfirm
                     text="Удалить копию навсегда? Вернуть эти записи будет нельзя."
@@ -122,18 +126,32 @@ export default function DataReset({ onChanged, errorText, ui }) {
                     onNo={() => setDeleteId(null)}
                   />
                 ) : (
-                  <div className="flex gap-2 flex-wrap">
-                    <button
-                      type="button"
-                      className={ui.btnPrimary}
-                      disabled={busy}
-                      onClick={() => restore(backup.id)}
-                    >
-                      Восстановить
-                    </button>
-                    <button type="button" className={ui.actionBtn} onClick={() => setDeleteId(backup.id)}>
-                      Удалить навсегда
-                    </button>
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <div>
+                      <p>
+                        {formatLocalDate(backup.created_at)}, {formatLocalTime(backup.created_at)}
+                      </p>
+                      <p className={`text-xs ${ui.subtleText}`}>
+                        Можно вернуть до {formatLocalDate(backup.expires_at)}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <button
+                        type="button"
+                        className={ui.actionBtn}
+                        disabled={busy}
+                        onClick={() => restore(backup.id)}
+                      >
+                        Восстановить
+                      </button>
+                      <button
+                        type="button"
+                        className={`text-xs whitespace-nowrap underline underline-offset-2 ${ui.subtleText}`}
+                        onClick={() => setDeleteId(backup.id)}
+                      >
+                        Удалить навсегда
+                      </button>
+                    </div>
                   </div>
                 )}
               </li>

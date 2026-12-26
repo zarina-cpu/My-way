@@ -570,7 +570,7 @@ function isDayEntryLiked(block, insights, dateKey) {
 const emojiPeachClass = 'emoji-peach leading-none select-none';
 
 const borderFrame = 'border-rose-200 dark:border-rose-300/35';
-const borderDivider = 'border-rose-100 dark:border-rose-300/28';
+const borderDivider = 'border-rose-100 dark:border-rose-300/30';
 const borderFrameStrong = 'border-rose-300 dark:border-rose-300/45';
 
 const cardClass =
@@ -4583,7 +4583,9 @@ export default function App() {
                 inputClass,
                 btnPrimary,
                 actionBtn: habitActionBtn,
+                quietBtn: `py-2 rounded-xl border ${borderFrameStrong} text-warm-900 dark:text-warm-50 hover:bg-warm-100 dark:hover:bg-cocoa-700 transition-colors`,
                 borderFrame,
+                subtleText,
                 DeleteConfirm,
               }}
             />
