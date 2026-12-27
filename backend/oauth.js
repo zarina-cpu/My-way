@@ -72,68 +72,18 @@ async function findOrCreateOAuthUser(pool, provider, providerId, email, avatarUr
   return inserted.rows[0];
 }
 
-const MOBILE_OAUTH_SCHEME = process.env.MOBILE_OAUTH_REDIRECT || 'myway://oauth';
-const OAUTH_RETURN_COOKIE = 'myway_oauth_rt';
-
-function parseCookies(header) {
-  const out = {};
-  if (!header) return out;
-  String(header)
-    .split(';')
-    .forEach((part) => {
-      const idx = part.indexOf('=');
-      if (idx < 0) return;
-      const key = part.slice(0, idx).trim();
-      const val = part.slice(idx + 1).trim();
-      out[key] = decodeURIComponent(val);
-    });
-  return out;
-}
-
-function oauthReturnTarget(req) {
-  const cookies = parseCookies(req?.headers?.cookie);
-  if (cookies[OAUTH_RETURN_COOKIE] === 'app') return 'app';
-  return 'web';
-}
-
-function setOAuthReturnCookie(res, returnTo) {
-  const secure = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
-  const bits = [
-    `${OAUTH_RETURN_COOKIE}=${returnTo}`,
-    'Path=/',
-    'Max-Age=600',
-    'HttpOnly',
-    'SameSite=Lax',
-  ];
-  if (secure) bits.push('Secure');
-  res.append('Set-Cookie', bits.join('; '));
-}
-
-function clearOAuthReturnCookie(res) {
-  const secure = process.env.NODE_ENV === 'production' || process.env.VERCEL === '1';
-  const bits = [`${OAUTH_RETURN_COOKIE}=`, 'Path=/', 'Max-Age=0', 'HttpOnly', 'SameSite=Lax'];
-  if (secure) bits.push('Secure');
-  res.append('Set-Cookie', bits.join('; '));
-}
-
-function redirectWithToken(res, signToken, user, req) {
+function redirectWithToken(res, signToken, user) {
   const token = signToken(user.id);
   const params = new URLSearchParams({
     oauth_token: token,
     email: user.email || '',
   });
-  clearOAuthReturnCookie(res);
-  if (oauthReturnTarget(req) === 'app') {
-    return res.redirect(`${MOBILE_OAUTH_SCHEME}?${params.toString()}`);
-  }
   const frontend = getFrontendUrl();
   res.redirect(`${frontend}/?${params.toString()}`);
 }
 
 function startOAuthRoute(provider) {
   return (req, res, next) => {
-    const returnTo = req.query.return_to === 'app' ? 'app' : 'web';
-    setOAuthReturnCookie(res, returnTo);
     const options = { session: false };
     if (provider === 'google') {
       options.scope = ['profile', 'email'];
@@ -153,7 +103,7 @@ function oauthCallbackHandlers(provider, signToken) {
   const failureRedirect = `${getFrontendUrl()}/?oauth_error=social_login_failed`;
   return [
     passport.authenticate(provider, { session: false, failureRedirect }),
-    (req, res) => redirectWithToken(res, signToken, req.user, req),
+    (req, res) => redirectWithToken(res, signToken, req.user),
   ];
 }
 
