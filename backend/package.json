@@ -1,7 +1,7 @@
 {
   "name": "my-way-backend",
   "version": "1.0.0",
-  "description": "Backend API for psychological tracker «Мой Путь»",
+  "description": "Backend API for psychological tracker «My Way»",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

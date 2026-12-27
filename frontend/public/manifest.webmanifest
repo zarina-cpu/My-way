@@ -1,7 +1,7 @@
 {
   "id": "/",
-  "name": "Мой Путь",
-  "short_name": "Мой Путь",
+  "name": "My Way",
+  "short_name": "My Way",
   "description": "Психологический трекер осознанности",
   "lang": "ru",
   "start_url": "/",

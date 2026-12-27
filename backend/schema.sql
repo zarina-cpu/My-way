@@ -1,4 +1,4 @@
--- Схема БД для «Мой Путь». Выполните: psql -U postgres -d my_way_db -f schema.sql
+-- Схема БД для «My Way». Выполните: psql -U postgres -d my_way_db -f schema.sql
 
 CREATE TABLE IF NOT EXISTS users (
     id SERIAL PRIMARY KEY,

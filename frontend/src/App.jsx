@@ -2117,7 +2117,7 @@ export default function App() {
     return (
       <div className="min-h-screen flex items-center justify-center p-4">
         <div className={`${cardClass} w-full max-w-md`}>
-          <h1 className="text-2xl font-bold text-center mb-1">Мой Путь</h1>
+          <h1 className="text-2xl font-bold text-center mb-1">My Way</h1>
           <p className={`text-center text-sm mb-6 ${mutedText}`}>
             Психологический трекер осознанности
           </p>
@@ -2253,7 +2253,7 @@ export default function App() {
     <div className="min-h-screen pb-40 md:pb-8">
       <header className={`sticky top-0 z-50 bg-ivory/95 dark:bg-cocoa-950/95 backdrop-blur-md border-b ${borderFrame} shadow-soft dark:shadow-none`}>
         <div className="w-full max-w-none px-3 sm:px-4 py-3 flex items-center justify-between">
-          <h1 className="font-bold text-lg text-warm-900 dark:text-warm-50">Мой Путь</h1>
+          <h1 className="font-bold text-lg text-warm-900 dark:text-warm-50">My Way</h1>
           <div className="flex items-center gap-2">
             <button
               type="button"

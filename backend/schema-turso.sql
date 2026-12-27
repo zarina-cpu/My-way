@@ -1,4 +1,4 @@
--- Turso / libSQL (SQLite) Schema for «Мой Путь»
+-- Turso / libSQL (SQLite) Schema for «My Way»
 
 CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -1,4 +1,4 @@
-# One-time local PostgreSQL setup for «Мой Путь»
+# One-time local PostgreSQL setup for «My Way»
 $ErrorActionPreference = 'Stop'
 $PgData = 'C:\Program Files\PostgreSQL\18\data'
 $PgBin = 'C:\Program Files\PostgreSQL\18\bin'
